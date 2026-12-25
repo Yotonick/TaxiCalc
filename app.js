@@ -37,7 +37,14 @@ const call = (name, input) => new Promise((ok, no) => {
   const t = setTimeout(() => no({ type: 'TIMEOUT' }), 20000);
   try { tg.Serverless.call(name, input, (err, r) => { clearTimeout(t); err ? no(err) : ok(r); }); } catch (e) { clearTimeout(t); no(e); }
 });
+// Сбои уходят в журнал, когда связь есть
+let lost = null, reports = 0;
+const report = (kind, text) => { if (tg && reports++ < 10) call('report', { kind, text: text.slice(0, 300) }).catch(() => {}); };
+addEventListener('error', e => report('app', `${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
+addEventListener('unhandledrejection', e => report('app', String(e.reason?.message || e.reason)));
 function status(s, err) {
+  if (s === 'off') { lost ??= { from: Date.now(), n: 0, type: err?.type || err?.message || 'неизвестно' }; lost.n++; }
+  if (s === 'ok' && lost) { const l = lost; lost = null; if (l.type !== 'ENDPOINT_ERROR') report('net', `Связи не было ${Math.max(1, Math.round((Date.now() - l.from) / 60000))} мин, попыток: ${l.n}, причина: ${l.type}`); }
   state = s; const el = $('net-off'); el.hidden = s !== 'off';
   if (s === 'off') { el.textContent = err?.type === 'UNAUTHORIZED' ? 'Закрой приложение и открой заново из бота' : err?.type === 'ENDPOINT_ERROR' ? 'База не приняла запись. Сообщи создателю бота' : 'Нет связи. Записи сохранятся, когда она появится'; clearTimeout(retry); retry = setTimeout(sync, 15000); }
   if (view() === 'set') where();
@@ -218,27 +225,47 @@ $('again').onclick = () => wizard();
 
 /* ---------- кабинет владельца ---------- */
 const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-let who = null, wym = '';
+const KIND = { save: 'Сохранение', load: 'Загрузка записей', ask: 'Напоминание о заработке', pay: 'Напоминание о платежах', remind: 'Напоминания', gif: 'Гифка от бота', app: 'Ошибка в приложении', net: 'Связь' };
+const when = u => { const d = new Date(u * 1000); return human(iso(d)) + ', ' + C.p2(d.getHours()) + ':' + C.p2(d.getMinutes()); };
+const segs = (n, cur, L) => `<div class="seg" role="tablist">${L.map(([v, t]) => `<button role="tab" data-${n}="${v}" aria-selected="${v === cur}">${t}</button>`).join('')}</div>`;
+const info = L => L.map(([a, b]) => `<div class="f"><span>${a}</span><b>${b}</b></div>`).join('');
+const event = (e, name) => `<div class="ev ${e.ok ? '' : 'bad'}"><b>${KIND[e.kind] || esc(e.kind)}</b><span class="dim">${when(e.at)}</span><p>${name ? esc(name) + ': ' : ''}${esc(e.text)}</p></div>`;
+let who = null, wym = '', wtab = 'rec', ptab = 'list';
 async function drawPeople() {
   if (!owner) { location.replace('#set'); return; }
   if (who) return drawWho();
-  $('ptitle').textContent = 'Люди и записи'; $('pbody').innerHTML = '<p class="dim">Загружаю…</p>';
+  const tab = ptab, top = segs('p', tab, [['list', 'Люди'], ['log', 'Журнал ошибок']]);
+  $('ptitle').textContent = 'Люди и записи'; $('pbody').innerHTML = top + '<p class="dim gap">Загружаю…</p>';
+  let h;
   try {
-    const { people } = await call('people', {}); if (who || view() !== 'people') return;
-    $('pbody').innerHTML = people.map(p => `<button class="who" data-id="${+p.id}" ><b>${esc(p.name)}</b><span>${plural(+p.days, 'день', 'дня', 'дней')} ›</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}менял ${human(iso(new Date(p.updated * 1000)))}</span></button>`).join('') || '<p>Пока никто не заходил.</p>';
-  } catch (e) { $('pbody').innerHTML = '<p>Не получилось загрузить. Проверь связь и открой раздел снова.</p>'; }
+    const r = await call('people', tab === 'log' ? { log: true } : {});
+    h = tab === 'log' ? r.log.map(e => event(e, e.name || 'Без имени')).join('') || '<p class="gap">Ошибок нет. Записи хранятся 30 дней.</p>'
+      : r.people.map(p => `<button class="who" data-id="${+p.id}"><b>${esc(p.name)}</b><span>${plural(+p.days, 'день', 'дня', 'дней')} ›</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}менял ${human(iso(new Date(p.updated * 1000)))}</span>${+p.fails ? `<span class="late">Сбоев за неделю: ${+p.fails}</span>` : ''}</button>`).join('') || '<p class="gap">Пока никто не заходил.</p>';
+  } catch (e) { h = '<p class="gap">Не получилось загрузить. Проверь связь и открой раздел снова.</p>'; }
+  if (!who && view() === 'people' && ptab === tab) $('pbody').innerHTML = top + h;
 }
 function drawWho() {
-  const { name, s } = who, m = C.month(s.set, s.e, wym), ds = Object.keys(m.days), sum = f => ds.reduce((a, d) => a + f(d), 0);
-  $('ptitle').textContent = name;
-  $('pbody').innerHTML = `<div class="nav bar"><button class="ar" data-m="-1" aria-label="Предыдущий месяц">‹</button><b>${MN[mi(wym)]} ${wym.slice(0, 4)}</b><button class="ar" data-m="1" aria-label="Следующий месяц">›</button></div>
+  const { s, events } = who, t = today(), q = s.set, yes = v => v ? 'Да' : 'Нет';
+  $('ptitle').textContent = who.name;
+  let h = segs('w', wtab, [['rec', 'Записи'], ['pay', 'Платежи'], ['set', 'Настройки'], ['rem', 'Связь']]);
+  if (wtab === 'rec') {
+    const m = C.month(q, s.e, wym), ds = Object.keys(m.days), sum = f => ds.reduce((a, d) => a + f(d), 0);
+    h += `<div class="nav bar"><button class="ar" data-m="-1" aria-label="Предыдущий месяц">‹</button><b>${MN[mi(wym)]} ${wym.slice(0, 4)}</b><button class="ar" data-m="1" aria-label="Следующий месяц">›</button></div>
     <div class="hero">Чистыми<strong>${fmt(sum(d => m.days[d].net))}</strong><div><span>Заработал <b>${fmt(sum(d => s.e[d].a))}</b></span><span>Налоги <b>${fmt(sum(d => m.days[d].sum))}</b></span></div></div>
     ${ds.length ? `<table><thead><tr><th>День</th><th>Заработал</th><th>Налоги</th><th>Чистыми</th></tr></thead><tbody>${ds.reverse().map(d => `<tr><td>${human(d)}</td><td>${fmt(s.e[d].a)}</td><td>${fmt(m.days[d].sum)}</td><td><b>${fmt(m.days[d].net)}</b></td></tr>`).join('')}</tbody></table>` : '<p>В этом месяце записей нет.</p>'}`;
+  }
+  if (wtab === 'pay') h += C.payments(q, s.e, t).map(p => { const late = p.due && p.due < t && !s.paid[p.k]; return `<div class="pay"><h2>${p.name}</h2><b>${p.sum == null ? '' : fmt(p.sum) + ' руб.'}</b><p class="${late ? 'late' : ''}">${s.paid[p.k] ? 'Сделано' : late ? 'Срок прошёл ' + human(p.due) : p.due ? 'До ' + human(p.due) + ' ' + p.due.slice(0, 4) : 'Каждый месяц'}</p></div>`; }).join('');
+  if (wtab === 'set') h += info([['Город', ['Минск', 'Облцентр или Минский район', q.other ? 'Другой город' : 'Бобруйск'][q.city]], ['Работает с', q.start ? human(q.start) + ' ' + q.start.slice(0, 4) : 'Не указано'], ['ИП впервые', yes(q.first)], ['Льгота', yes(q.benefit)], ['Скидка сейчас', C.discount(q, t.slice(0, 7)) + '%'], ['Платит ФСЗН', yes(q.fsznOn)], ['Рабочих дней', q.days], ['Комиссия Яндекса', q.com == null ? 'Не задана' : dec(q.com) + '%'],
+    ['Работник', !q.emp ? 'Нет' : q.wage ? fmt(q.wage * 100) + ' руб.' : 'Зарплата не указана'], ...(q.emp ? [['Работник с', q.empFrom ? human(q.empFrom) + ' ' + q.empFrom.slice(0, 4) : 'Не указано'], ['Белгосстрах', dec(q.bgs) + '%']] : []), ...(q.tax != null ? [['Свой единый налог', fmt(q.tax * 100) + ' руб.']] : []), ...(q.fszn != null ? [['Свой ФСЗН', fmt(q.fszn * 100) + ' руб.']] : [])]);
+  if (wtab === 'rem') h += info([['Спрашивать заработок', q.rem ? 'В ' + q.remAt : 'Выключено'], ['Сроки платежей', q.remPay ? 'В 10:00' : 'Выключено'], ['Первый вход', when(who.created)], ['Последнее изменение', when(who.updated)]]) + '<h2>Что было за 30 дней</h2>' + (events.map(e => event(e)).join('') || '<p>Пока ничего: напоминаний не было, сбоев тоже.</p>');
+  $('pbody').innerHTML = h;
 }
 $('pbody').onclick = async e => {
-  const m = e.target.closest('[data-m]'), p = e.target.closest('[data-id]');
-  if (m) { wym = C.addMonth(wym, +m.dataset.m); drawWho(); }
-  if (p) try { const r = await call('people', { id: +p.dataset.id }); who = { name: r.name, s: clean({ ...r.state, set: r.state.set || {} }) }; wym = Object.keys(who.s.e).sort().pop()?.slice(0, 7) || today().slice(0, 7); drawWho(); scrollTo(0, 0); } catch (x) { toast(x?.type === 'ENDPOINT_ERROR' ? x.message : 'Не получилось загрузить'); }
+  const b = e.target.closest('button'), d = b?.dataset; if (!d) return;
+  if (d.p) { ptab = d.p; drawPeople(); }
+  if (d.w) { wtab = d.w; drawWho(); }
+  if (d.m) { wym = C.addMonth(wym, +d.m); drawWho(); }
+  if (d.id) try { const r = await call('people', { id: +d.id }); who = { ...r, s: clean({ ...r.state, set: r.state.set || {} }) }; wtab = 'rec'; wym = Object.keys(who.s.e).sort().pop()?.slice(0, 7) || today().slice(0, 7); drawWho(); scrollTo(0, 0); } catch (x) { toast(x?.type === 'ENDPOINT_ERROR' ? x.message : 'Не получилось загрузить'); }
 };
 $('pback').onclick = () => { if (who) { who = null; drawPeople(); } else location.hash = 'set'; };
 

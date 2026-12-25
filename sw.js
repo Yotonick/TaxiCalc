@@ -1,5 +1,5 @@
 // Сначала сеть (чтобы сразу приходили обновления), без интернета из копии
-const NAME = 'taxicalc-5', FILES = ['./', 'index.html', 'style.css', 'calc.js', 'cloud.js', 'app.js', 'manifest.webmanifest', 'fonts/golos-text-cyrillic-wght-normal.woff2', 'fonts/golos-text-latin-wght-normal.woff2', 'icons/icon.svg', 'icons/icon-180.png'];
+const NAME = 'taxicalc-6', FILES = ['./', 'index.html', 'style.css', 'calc.js', 'cloud.js', 'app.js', 'manifest.webmanifest', 'fonts/golos-text-cyrillic-wght-normal.woff2', 'fonts/golos-text-latin-wght-normal.woff2', 'icons/icon.svg', 'icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('taxicalc-') && n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
