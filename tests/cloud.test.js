@@ -53,5 +53,5 @@ test('кабинет: только владелец', async () => {
 });
 test('настройки сайта целиком проходят проверку сервера', async () => {
   const { checkOps } = await import('../tgcloud/lib/check.js'), C = require('../calc.js');
-  assert.ok(checkOps({ profile: { set: { ...C.DEFAULTS, cm: 'none', com: null, other: false }, ready: true } }));
+  assert.ok(checkOps({ profile: { set: { ...C.DEFAULTS, com: 20, other: false }, ready: true } }));
 });

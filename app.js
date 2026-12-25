@@ -5,7 +5,7 @@ const MN = ['Январь','Февраль','Март','Апрель','Май','
 const MG = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD = ['пн','вт','ср','чт','пт','сб','вс'];
 const NAME = { tax: 'Единый налог', fszn: 'ФСЗН за себя', emp: 'Налоги за работника', extra: 'Доплата 6%' };
-const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false }, e: {}, paid: {}, ready: false });
+const fresh = () => ({ set: { ...C.DEFAULTS, com: null, other: false }, e: {}, paid: {}, ready: false });
 
 /* ---------- данные ---------- */
 const isDate = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
@@ -19,7 +19,6 @@ function clean(r) { // проверка сохранённого и загруж
   for (const k of ['start', 'empFrom']) if (isDate(q[k])) t[k] = q[k];
   for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other']) if (typeof q[k] === 'boolean') t[k] = q[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) if (pos(q[k])) t[k] = q[k];
-  if (['none', 'p', 'r'].includes(q.cm)) t.cm = q.cm;
   for (const k in r.paid || {}) if (/^(tax|fszn|emp|decl)-\d{4}(-\d\d)?$/.test(k) && r.paid[k]) s.paid[k] = true;
   s.ready = !!r.ready; return s;
 }
@@ -112,8 +111,9 @@ function draft() {
 function openDay(d) {
   day = d; const e = S.e[d], s = S.set;
   $('amount').value = e ? fmt(e.a) : '';
-  if (e) { setMode(e.c ? 'r' : 'none'); $('com').value = e.c ? fmt(e.c) : ''; }
-  else { setMode(s.cm); $('com').value = s.cm === 'p' ? dec(s.com) : ''; }
+  const usual = e && e.c && s.com && e.c === Math.round(e.a * s.com / 100); // обычный процент показываем процентом
+  if (e && !usual) { setMode(e.c ? 'r' : 'none'); $('com').value = e.c ? fmt(e.c) : ''; }
+  else { setMode('p'); $('com').value = dec(s.com); }
 }
 function drawDay() {
   const t = today(), mon = shift(day, -((dt(day).getDay() + 6) % 7));
@@ -144,8 +144,7 @@ $('amount').oninput = $('com').oninput = live;
 $('cmode').onchange = () => { const m = mode(); setMode(m); $('com').value = m === 'p' ? dec(S.set.com) : ''; if (m !== 'none') $('com').focus(); live(); };
 $('form').onsubmit = e => { e.preventDefault(); $('save').click(); };
 $('save').onclick = () => {
-  const d = day, v = draft(), old = S.e[d], m = mode(); if (!v.a) return;
-  if (!old) { S.set.cm = m; if (m === 'p') S.set.com = num($('com').value); }
+  const d = day, v = draft(), old = S.e[d]; if (!v.a) return;
   S.e[d] = v; store(); document.activeElement?.blur(); drawDay();
   toast(blocked ? 'Браузер не даёт сохранить. Выключи приватный режим.' : 'Сохранено', blocked ? '' : 'Отменить', () => { if (old) S.e[d] = old; else delete S.e[d]; store(); openDay(d); route(); });
 };
@@ -205,13 +204,14 @@ function drawSet() {
   const s = S.set; $('s-city').value = s.city === 2 && s.other ? '2b' : s.city;
   for (const k of ['start', 'empFrom']) $('s-' + k).value = s[k] || '';
   for (const k of ['first', 'benefit', 'fsznOn', 'emp']) $('s-' + k).checked = s[k];
-  for (const k of ['tax', 'fszn', 'wage', 'bgs']) $('s-' + k).value = dec(s[k]);
+  for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) $('s-' + k).value = dec(s[k]);
   $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('topeople').hidden = !owner; where(); drawRate();
 }
 function where() { $('where').textContent = !tg ? 'Записи хранятся только в этом телефоне.' : state === 'ok' ? 'Всё сохранено в базе бота. Записи откроются на любом твоём устройстве.' : state === 'off' ? 'Часть записей пока только в этом телефоне: нет связи с базой.' : 'Сохраняю в базу бота…'; }
 $('v-set').addEventListener('input', e => {
   const k = e.target.id.slice(2), s = S.set, x = e.target; if (!e.target.id.startsWith('s-')) return;
   if (k === 'city') { s.city = parseInt(x.value); s.other = x.value === '2b'; } else if (x.type === 'checkbox') s[k] = x.checked; else if (x.type === 'date') s[k] = x.value || null; else s[k] = num(x.value) ?? (k === 'bgs' ? .6 : null);
+  if (k === 'com') { if (s.com > 100) s.com = null; if (!draft().a) openDay(day); }
   if (k === 'first' && s.first && !s.start) toast('Укажи дату «Работаю с», от неё считаются 3 месяца');
   $('empbox').hidden = !s.emp; store(); drawRate();
 });
@@ -269,6 +269,7 @@ function wizard() {
   draw(); $('wiz').showModal();
 }
 
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault()); // iPhone: без увеличения щипком
 document.addEventListener('visibilitychange', () => { // приложение открыли на следующий день
   if (!document.hidden && tg) sync(); if (document.hidden || seen === today()) return; const was = seen; seen = today();
   if (day === was && !(draft().a && !S.e[day])) { openDay(seen); ym = seen.slice(0, 7); } route();
