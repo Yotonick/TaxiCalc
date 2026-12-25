@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>TaxiCalc: чистыми за смену</title>
 <meta name="description" content="Вписываешь заработок за день в такси, видишь налоги и сколько осталось чистыми.">
 <meta name="theme-color" content="#ffd21f" media="(prefers-color-scheme: light)">
@@ -33,7 +33,7 @@
           <label for="amount">Сколько заработал за день</label>
           <div class="sum"><input id="amount" inputmode="decimal" placeholder="0" maxlength="10"><span>руб.</span></div>
           <fieldset><legend>Комиссия Яндекса</legend>
-            <div class="seg" id="cmode"><label><input type="radio" name="cm" value="none"><span>Уже вычтена</span></label><label><input type="radio" name="cm" value="p"><span>В %</span></label><label><input type="radio" name="cm" value="r"><span>В рублях</span></label></div>
+            <div class="seg" id="cmode"><label><input type="radio" name="cm" value="p" checked><span>В %</span></label><label><input type="radio" name="cm" value="r"><span>В рублях</span></label><label><input type="radio" name="cm" value="none"><span>Уже вычтена</span></label></div>
             <div class="com" id="cbox" hidden><label for="com">Вычесть</label><input id="com" inputmode="decimal" placeholder="0" maxlength="8"><span id="cunit">%</span></div>
           </fieldset>
         </form>
@@ -74,6 +74,8 @@
     <div class="f"><label for="s-fsznOn">Плачу ФСЗН за себя<small>Не обязаны пенсионеры, студенты-дневники и родители в отпуске по уходу</small></label><input type="checkbox" role="switch" id="s-fsznOn"></div>
     <h2>Как делить налог по дням</h2>
     <div class="f"><label for="s-days">Рабочих дней в месяце<small>Сколько дней ты сюда вписываешь</small></label><div class="step"><button type="button" data-st="-1" aria-label="Меньше">−</button><output id="s-days"></output><button type="button" data-st="1" aria-label="Больше">+</button></div></div>
+    <h2>Комиссия Яндекса</h2>
+    <div class="f"><label for="s-com">Обычный процент<small>Сам подставится в каждый новый день</small></label><input id="s-com" inputmode="decimal" placeholder="%" maxlength="5"></div>
     <h2>Работник</h2>
     <div class="f"><label for="s-emp">Есть работник<small>Добавит налоги с его зарплаты</small></label><input type="checkbox" role="switch" id="s-emp"></div>
     <div id="empbox"><div class="f"><label for="s-wage">Зарплата до вычетов</label><input id="s-wage" inputmode="decimal" placeholder="руб."></div>

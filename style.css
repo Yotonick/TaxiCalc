@@ -4,12 +4,13 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+html{touch-action:pan-x pan-y}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Golos,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 h1,h2,p,ul{margin:0;padding:0;list-style:none}
 h1{font-size:20px;font-weight:700}h1.solo{font-size:32px;font-weight:800;line-height:1.1;margin-bottom:6px}
 h2{font-size:19px;font-weight:700;margin:30px 0 8px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none;min-height:44px;touch-action:manipulation}
+button{cursor:pointer;border:0;background:none;min-height:44px;touch-action:pan-x pan-y}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .dim,small{color:var(--dim);font-size:14px}
 .wrap{max-width:1000px;margin:auto;padding:calc(14px + env(safe-area-inset-top)) 18px calc(var(--nav) + 34px + env(safe-area-inset-bottom))}
@@ -89,11 +90,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 textarea{display:block;width:100%;height:110px;margin:6px 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:12px}
 #ibox{margin-top:16px}
 
-dialog{width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:22px;padding:22px;background:var(--bg);color:var(--ink)}
+/* iPhone: без appearance:none поле даты шире своей рамки */
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;max-width:100%;min-width:0}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+dialog{overflow-x:hidden;width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:22px;padding:22px;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .dots{display:flex;gap:5px;margin-bottom:18px}.dots i{height:5px;flex:1;border-radius:3px;background:var(--line)}.dots .y{background:var(--taxi)}
 dialog h2{font-size:26px;line-height:1.15;font-weight:800;margin:0 0 8px}
-.opts{display:grid;gap:8px;margin:18px 0}.opts label{position:relative;display:block}.opts input[type=radio]{position:absolute;opacity:0;inset:0}
+.opts{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:18px 0}.opts label{position:relative;display:block}.opts input[type=radio]{position:absolute;opacity:0;inset:0}
 .opts span{display:block;padding:14px 16px;border:2px solid var(--line);border-radius:14px;cursor:pointer;font-weight:500}.opts input:checked+span{border-color:var(--taxi);background:var(--taxi);color:var(--blk)}
 .opts input:focus-visible+span{outline:3px solid var(--blue)}
 .opts input[type=date]{width:100%;height:54px;border:2px solid var(--line);border-radius:14px;background:var(--bg);padding:0 14px}
