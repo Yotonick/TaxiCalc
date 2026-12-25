@@ -53,10 +53,11 @@ export async function claimOwner(id) { return (await kv.add('owner', id)) || isO
 
 export async function people() {
   return db.all(`SELECT u.tg_id AS id, u.name, u.username, u.updated_at AS updated,
-    (SELECT count(*) FROM days d WHERE d.tg_id = u.tg_id) AS days
-    FROM users u ORDER BY u.updated_at DESC LIMIT 200`, {});
+    (SELECT count(*) FROM days d WHERE d.tg_id = u.tg_id) AS days,
+    (SELECT count(*) FROM events e WHERE e.tg_id = u.tg_id AND e.ok = 0 AND e.at > :week) AS fails
+    FROM users u ORDER BY u.updated_at DESC LIMIT 200`, { ':week': now() - 604800 });
 }
 export async function readPerson(id) {
-  const u = await db.get('SELECT name FROM users WHERE tg_id = :id', { ':id': id });
-  return u ? { name: u.name, state: await read(id) } : null;
+  const u = await db.get('SELECT name, username, created_at AS created, updated_at AS updated FROM users WHERE tg_id = :id', { ':id': id });
+  return u ? { ...u, state: await read(id) } : null;
 }

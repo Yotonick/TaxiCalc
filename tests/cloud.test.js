@@ -5,7 +5,8 @@ const Sync = require('../cloud.js');
 const sql = new DatabaseSync(':memory:'), store = new Map(), sent = [];
 sql.exec(`CREATE TABLE users (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT, settings TEXT, ready INTEGER DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE days (tg_id INTEGER NOT NULL, date TEXT NOT NULL, earned INTEGER NOT NULL, commission INTEGER NOT NULL, PRIMARY KEY (tg_id, date));
-CREATE TABLE paid (tg_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (tg_id, item));`);
+CREATE TABLE paid (tg_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (tg_id, item));
+CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tg_id INTEGER, kind TEXT NOT NULL, ok INTEGER NOT NULL, text TEXT NOT NULL);`);
 globalThis.__sdk = {
   api: { sendMessage: async m => { if (m.chat_id === 666) throw Object.assign(new Error('blocked'), { code: 403 }); if (globalThis.__fail) throw new Error('net'); sent.push(m); } },
   db: { run: async (q, p) => sql.prepare(q).run(p), get: async (q, p) => sql.prepare(q).get(p) ?? null, all: async (q, p) => sql.prepare(q).all(p) },
@@ -88,7 +89,7 @@ test('напоминания: один раз, не вписавшим, с по�
 });
 test('/start: гифка с кнопкой, а если не ушла, то текст; описание влезает в лимит', async () => {
   const fs = require('node:fs'), root = require('node:path').join(__dirname, '../tgcloud/');
-  const load = f => import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(root + f, 'utf8').replace(/import \{ APP_URL \}.*\n/, "const APP_URL = 'https://x/';\n").replace(/import \{ claimOwner \}.*\n/, 'const claimOwner = async () => true;\n')));
+  const load = f => import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(root + f, 'utf8').replace(/import \{ APP_URL \}.*\n/, "const APP_URL = 'https://x/';\n").replace(/import \{ logEvent \}.*\n/, 'const logEvent = async () => {};\n').replace(/import \{ claimOwner \}.*\n/, 'const claimOwner = async () => true;\n')));
   const api = globalThis.__sdk.api, log = [], old = api.sendMessage; let fail = false;
   Object.assign(api, { sendAnimation: async m => { if (fail) throw new Error('x'); log.push(['gif', m]); }, sendMessage: async m => log.push(['text', m]) });
   for (const k of ['setChatMenuButton', 'setMyCommands', 'setMyDescription', 'setMyShortDescription']) api[k] = async m => log.push([k, m]);
@@ -99,4 +100,17 @@ test('/start: гифка с кнопкой, а если не ушла, то те
   await (await load('tasks/setup.js')).default();
   const get = k => log.find(x => x[0] === k)[1];
   assert.ok(get('setMyDescription').description.length <= 512); assert.ok(get('setMyShortDescription').short_description.length <= 120);
+});
+
+test('журнал: сбои без повторов, доставка напоминаний, видит только владелец', async () => {
+  const people = await ep('people'), report = await ep('report'), save = await ep('save'), { cleanLog } = await import('../tgcloud/lib/log.js');
+  const e = (await people({ id: 50 }, as(9))).events; // после теста напоминаний
+  assert.deepEqual(e.map(x => [x.kind, x.ok]), [['ask', 1], ['ask', 0]]);
+  assert.match((await people({ id: 666 }, as(9))).events[0].text, /заблокировали/);
+  for (let i = 0; i < 3; i++) await assert.rejects(save({ days: [] }, as(70, 'Вася')));
+  await report({ kind: 'net', text: 'x'.repeat(999) }, as(70)); await assert.rejects(report({ kind: 'hack', text: '1' }, as(70)));
+  const log = (await people({ log: true }, as(9))).log.filter(x => x.id === 70);
+  assert.deepEqual(log.map(x => x.kind), ['net', 'save']); assert.equal(log[0].text.length, 300);
+  await assert.rejects(people({ log: true }, as(70)), /владельца/);
+  sql.exec('UPDATE events SET at = 1'); await cleanLog(); assert.equal((await people({ log: true }, as(9))).log.length, 0);
 });

@@ -1,5 +1,6 @@
 import { api } from 'sdk';
 import { APP_URL } from '../lib/app.js';
+import { logEvent } from '../lib/log.js';
 import { claimOwner } from '../lib/store.js';
 
 // media/*.mp4 без звука Telegram показывает как GIF и не меняет их размер
@@ -18,6 +19,6 @@ export default async function (message) {
   if (gif && APP_URL) try {
     await api.sendAnimation({ chat_id: message.chat.id, animation: APP_URL + `media/${gif}.mp4`, caption: text, ...open });
     return;
-  } catch (e) { console.error('gif', e.message); } // гифка не ушла, отправим просто текст
+  } catch (e) { await logEvent(message.from.id, 'gif', false, e.message); } // гифка не ушла, отправим просто текст
   await api.sendMessage({ chat_id: message.chat.id, text, ...open });
 }
