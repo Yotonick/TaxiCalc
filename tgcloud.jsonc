@@ -1,4 +1,6 @@
 {
   // Страница мини-аппа. Папку собирает npm run build
-  "static": { "source": "dist" }
+  "static": { "source": "dist" },
+  // Напоминания. Время в cron всегда UTC, поэтому время каждого человека проверяет сама задача
+  "schedules": { "remind": { "task": "remind", "cron": "*/10 * * * *" } }
 }

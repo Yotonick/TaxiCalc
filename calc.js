@@ -25,6 +25,7 @@
     emp: false, empFrom: null, wage: null, bgs: 0.6,
   };
 
+  const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   const p2 = n => String(n).padStart(2, '0');
   const addMonth = (ym, n) => {
     const i = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;
@@ -85,6 +86,22 @@
     return { need, left, days, n, revenue, limit };
   }
 
-  const api = { DEFAULTS, KNOWN_UNTIL, addMonth, monthDiff, monthLen, quarterOf, discount, fullTax, monthly, splitDays, month, p2 };
+  // Что и до какого числа платить. t: сегодня, 'ГГГГ-ММ-ДД'. Ключ k хранится в базе как отметка об оплате.
+  function payments(set, entries, t) {
+    const mi = ym => +ym.slice(5, 7) - 1, cur = t.slice(0, 7), begin = set.start || Object.keys(entries).sort()[0] || t, b = begin.slice(0, 7), out = [];
+    const next = addMonth(b > cur ? b : cur, 1), from = monthDiff(b, cur) > 24 ? addMonth(cur, -24) : b;
+    for (let m = from; m <= next; m = addMonth(m, 1)) out.push({ k: 'tax-' + m, name: 'Единый налог за ' + MONTHS[mi(m)].toLowerCase(), sum: monthly(set, m).tax, due: m === b ? begin : m + '-01', first: m === b });
+    const q = quarterOf(addMonth(cur, 3))[0], qb = quarterOf(b)[0];
+    for (const x of new Set([qb, quarterOf(cur)[0], q])) if (x >= qb) out.push({ k: 'decl-' + x, name: `Декларация за ${['I', 'II', 'III', 'IV'][mi(x) / 3]} квартал ${x.slice(0, 4)}`, due: x === qb ? begin : x + '-01', first: x === qb });
+    if (set.fsznOn) for (let y = +b.slice(0, 4); y <= +cur.slice(0, 4); y++) {
+      let need = 0, have = 0;
+      for (let m = y + '-01'; m <= y + '-12'; m = addMonth(m, 1)) if (m >= b && m <= cur) { const r = month(set, entries, m); need += r.need.fszn; have += r.need.fszn - r.left.fszn; }
+      if (need) out.push({ k: 'fszn-' + y, name: `ФСЗН за ${y} год`, sum: need, have, due: y + 1 + '-03-31', open: y === +cur.slice(0, 4) });
+    }
+    const emp = monthly(set, cur).emp; if (emp) out.push({ k: 'emp-' + cur, name: 'Налоги за работника, ' + MONTHS[mi(cur)].toLowerCase(), sum: emp });
+    return out.sort((a, z) => (a.due || '9') < (z.due || '9') ? -1 : 1);
+  }
+
+  const api = { MONTHS, payments, DEFAULTS, KNOWN_UNTIL, addMonth, monthDiff, monthLen, quarterOf, discount, fullTax, monthly, splitDays, month, p2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(this);

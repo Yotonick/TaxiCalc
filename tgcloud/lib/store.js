@@ -43,6 +43,10 @@ export async function write(id, ops) {
   await db.run('UPDATE users SET updated_at = :t WHERE tg_id = :id', { ':id': id, ':t': now() });
 }
 
+// Для напоминаний
+export const readyUsers = after => db.all('SELECT tg_id AS id, settings FROM users WHERE ready = 1 AND tg_id > :a ORDER BY tg_id LIMIT 200', { ':a': after });
+export const hasDay = async (id, date) => !!await db.get('SELECT 1 AS x FROM days WHERE tg_id = :id AND date = :d', { ':id': id, ':d': date });
+
 // Владелец: тот, кто первым написал боту /admin
 export const isOwner = async id => (await kv.get('owner', { consistent: true })) === id;
 export async function claimOwner(id) { return (await kv.add('owner', id)) || isOwner(id); }

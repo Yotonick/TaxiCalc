@@ -1,11 +1,11 @@
 {
 const $ = i => document.getElementById(i), C = Calc, TG_HOST = /(^|\.)tgcloud\.ai$/.test(location.hostname);
 let KEY = 'taxicalc-v1', tg = null, owner = false; // tg: мы внутри Telegram и записи лежат в базе бота
-const MN = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const MN = C.MONTHS;
 const MG = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD = ['пн','вт','ср','чт','пт','сб','вс'];
 const NAME = { tax: 'Единый налог', fszn: 'ФСЗН за себя', emp: 'Налоги за работника', extra: 'Доплата 6%' };
-const fresh = () => ({ set: { ...C.DEFAULTS, com: null, other: false }, e: {}, paid: {}, ready: false });
+const fresh = () => ({ set: { ...C.DEFAULTS, com: null, other: false, rem: true, remAt: '21:00', remPay: true }, e: {}, paid: {}, ready: false });
 
 /* ---------- данные ---------- */
 const isDate = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
@@ -17,8 +17,9 @@ function clean(r) { // проверка сохранённого и загруж
   if ([0, 1, 2].includes(q.city)) t.city = q.city;
   if (Number.isInteger(q.days) && q.days > 0 && q.days < 32) t.days = q.days;
   for (const k of ['start', 'empFrom']) if (isDate(q[k])) t[k] = q[k];
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other']) if (typeof q[k] === 'boolean') t[k] = q[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other', 'rem', 'remPay']) if (typeof q[k] === 'boolean') t[k] = q[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) if (pos(q[k])) t[k] = q[k];
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(q.remAt)) t.remAt = q.remAt;
   for (const k in r.paid || {}) if (/^(tax|fszn|emp|decl)-\d{4}(-\d\d)?$/.test(k) && r.paid[k]) s.paid[k] = true;
   s.ready = !!r.ready; return s;
 }
@@ -55,9 +56,15 @@ async function pull() {
     if (r.state) { base = clean({ ...r.state, set: r.state.set || {} }); S = Sync.apply(base, mine); } else base = fresh(); // человека в базе нет: отправим всё, что есть в телефоне
     put(KEY, S); put(KEY + '-base', base); loaded = true;
     if (!(draft().a && !S.e[day])) openDay(day);
-    route(); if (!S.ready && !$('wiz').open) wizard();
+    route(); if (!S.ready && !$('wiz').open) wizard(); else if (S.ready) allow();
   } catch (e) { status('off', e); }
   sending = false; if (loaded) push();
+}
+// Без разрешения бот не может писать первым. Спрашивает сам Telegram, один раз.
+function allow(again) {
+  if (!tg || tg.initDataUnsafe.user.allows_write_to_pm || !(S.set.rem || S.set.remPay)) return;
+  try { if (!again && localStorage.getItem(KEY + '-asked')) return; localStorage.setItem(KEY + '-asked', '1'); } catch {}
+  try { tg.requestWriteAccess(ok => { if (ok) tg.initDataUnsafe.user.allows_write_to_pm = true; }); } catch {}
 }
 const sync = () => loaded ? push() : pull();
 addEventListener('online', () => { if (tg) sync(); });
@@ -168,22 +175,8 @@ $('cal').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { openD
 $('mprev').onclick = () => { ym = C.addMonth(ym, -1); drawMonth(); }; $('mnext').onclick = () => { ym = C.addMonth(ym, 1); drawMonth(); };
 
 /* ---------- платежи ---------- */
-function payments() {
-  const t = today(), cur = t.slice(0, 7), begin = S.set.start || Object.keys(S.e).sort()[0] || t, b = begin.slice(0, 7), out = [];
-  const next = C.addMonth(b > cur ? b : cur, 1), from = C.monthDiff(b, cur) > 24 ? C.addMonth(cur, -24) : b;
-  for (let m = from; m <= next; m = C.addMonth(m, 1)) out.push({ k: 'tax-' + m, name: 'Единый налог за ' + MN[mi(m)].toLowerCase(), sum: C.monthly(S.set, m).tax, due: m === b ? begin : m + '-01', first: m === b });
-  const q = C.quarterOf(C.addMonth(cur, 3))[0], qb = C.quarterOf(b)[0];
-  for (const x of new Set([qb, C.quarterOf(cur)[0], q])) if (x >= qb) out.push({ k: 'decl-' + x, name: `Декларация за ${['I', 'II', 'III', 'IV'][mi(x) / 3]} квартал ${x.slice(0, 4)}`, due: x === qb ? begin : x + '-01', first: x === qb });
-  if (S.set.fsznOn) for (let y = +b.slice(0, 4); y <= +cur.slice(0, 4); y++) {
-    let need = 0, have = 0;
-    for (let m = y + '-01'; m <= y + '-12'; m = C.addMonth(m, 1)) if (m >= b && m <= cur) { const r = C.month(S.set, S.e, m); need += r.need.fszn; have += r.need.fszn - r.left.fszn; }
-    if (need) out.push({ k: 'fszn-' + y, name: `ФСЗН за ${y} год`, sum: need, have, due: y + 1 + '-03-31', open: y === +cur.slice(0, 4) });
-  }
-  const emp = C.monthly(S.set, cur).emp; if (emp) out.push({ k: 'emp-' + cur, name: 'Налоги за работника, ' + MN[mi(cur)].toLowerCase(), sum: emp });
-  return out.sort((a, z) => (a.due || '9') < (z.due || '9') ? -1 : 1);
-}
 function drawPay() {
-  const t = today(), all = payments();
+  const t = today(), all = C.payments(S.set, S.e, t);
   const card = p => {
     const n = p.due ? Math.round((dt(p.due) - dt(t)) / 864e5) : 0, late = p.due && n < 0 && !S.paid[p.k];
     const when = !p.due ? 'Каждый месяц, точный срок спроси у бухгалтера' : p.first ? `До начала работы (${human(p.due)})` : `До ${human(p.due)} ${p.due.slice(0, 4)}` + (late ? ', срок прошёл' : S.paid[p.k] ? '' : n === 0 ? ', сегодня' : ', ' + (n < 60 ? 'через ' + plural(n, 'день', 'дня', 'дней') : 'время есть'));
@@ -204,17 +197,18 @@ const drawRate = () => { const r = rate(); $('rate').innerHTML = `<span>В де�
 function drawSet() {
   const s = S.set; $('s-city').value = s.city === 2 && s.other ? '2b' : s.city;
   for (const k of ['start', 'empFrom']) $('s-' + k).value = s[k] || '';
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp']) $('s-' + k).checked = s[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'rem', 'remPay']) $('s-' + k).checked = s[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) $('s-' + k).value = dec(s[k]);
-  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('topeople').hidden = !owner; where(); drawRate();
+  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('topeople').hidden = !owner; $('rembox').hidden = !tg; $('s-remAt').value = s.remAt; $('rematbox').hidden = !s.rem; where(); drawRate();
 }
 function where() { $('where').textContent = !tg ? 'Записи хранятся только в этом телефоне.' : state === 'ok' ? 'Всё сохранено в базе бота. Записи откроются на любом твоём устройстве.' : state === 'off' ? 'Часть записей пока только в этом телефоне: нет связи с базой.' : 'Сохраняю в базу бота…'; }
 $('v-set').addEventListener('input', e => {
   const k = e.target.id.slice(2), s = S.set, x = e.target; if (!e.target.id.startsWith('s-')) return;
-  if (k === 'city') { s.city = parseInt(x.value); s.other = x.value === '2b'; } else if (x.type === 'checkbox') s[k] = x.checked; else if (x.type === 'date') s[k] = x.value || null; else s[k] = num(x.value) ?? (k === 'bgs' ? .6 : null);
+  if (k === 'city') { s.city = parseInt(x.value); s.other = x.value === '2b'; } else if (x.type === 'checkbox') s[k] = x.checked; else if (x.type === 'time') s[k] = x.value || '21:00'; else if (x.type === 'date') s[k] = x.value || null; else s[k] = num(x.value) ?? (k === 'bgs' ? .6 : null);
   if (k === 'com') { if (s.com > 100) s.com = null; if (!draft().a) openDay(day); }
   if (k === 'first' && s.first && !s.start) toast('Укажи дату «Работаю с», от неё считаются 3 месяца');
-  $('empbox').hidden = !s.emp; store(); drawRate();
+  if (x.checked && k.startsWith('rem')) allow(true);
+  $('empbox').hidden = !s.emp; $('rematbox').hidden = !s.rem; store(); drawRate();
 });
 $('v-set').addEventListener('click', e => { const n = +e.target.dataset?.st; if (n) { S.set.days = Math.min(31, Math.max(1, S.set.days + n)); store(); $('s-days').textContent = S.set.days; drawRate(); } });
 $('exp').onclick = async () => { const t = JSON.stringify(S); try { await navigator.clipboard.writeText(t); toast('Скопировано. Вставь в «Избранное» или заметки'); } catch { $('ibox').hidden = false; $('txt').value = t; $('txt').select(); toast('Скопируй текст из поля'); } };
@@ -265,7 +259,7 @@ function wizard() {
     else { const q = Q[i]; f.innerHTML = `<div class="dots">${Q.map((_, n) => `<i class="${n <= i ? 'y' : ''}"></i>`).join('')}</div><h2 id="wq">${q[0]}</h2><p class="dim">${q[1]}</p><div class="opts">${q[2]()}</div><div class="wnav">${i ? '<button class="ghost" type="button" data-b>Назад</button>' : ''}<button class="main">Дальше</button></div>`; }
   };
   f.onclick = e => { const w = +e.target.dataset?.w; if (w) { a.days = Math.min(31, Math.max(1, a.days + w)); f.querySelector('output').textContent = a.days; } if ('b' in (e.target.dataset || {})) { i--; draw(); } };
-  f.onsubmit = e => { e.preventDefault(); if (i < Q.length) { Q[i][3](Object.fromEntries(new FormData(f))); i++; draw(); } else { S.set = a; S.ready = true; store(); $('wiz').close(); openDay(day); route(); } };
+  f.onsubmit = e => { e.preventDefault(); if (i < Q.length) { Q[i][3](Object.fromEntries(new FormData(f))); i++; draw(); } else { S.set = a; S.ready = true; store(); $('wiz').close(); openDay(day); route(); allow(); } };
   $('wiz').onclose = () => { if (!S.ready) { S.ready = true; store(); } };
   draw(); $('wiz').showModal();
 }
@@ -279,7 +273,11 @@ document.addEventListener('visibilitychange', () => { // приложение о
   document.body.classList.toggle('busy', TG_HOST); openDay(day); route();
   await telegram(); readLocal();
   if (tg) try { const b = localStorage.getItem(KEY + '-base'); if (b) base = clean(JSON.parse(b)); } catch {}
-  document.body.classList.remove('busy'); openDay(day); route();
+  document.body.classList.remove('busy');
+  const go = new URLSearchParams(location.search); // открыли кнопкой из напоминания
+  if (isDate(go.get('d'))) { day = go.get('d'); ym = day.slice(0, 7); }
+  if (go.get('v') === 'pay') location.hash = 'pay';
+  openDay(day); route();
   if (tg) return pull();
   if (TG_HOST) { $('net-off').textContent = 'Открой приложение через бота, иначе записи останутся только в этом браузере'; $('net-off').hidden = false; }
   if (!S.ready) wizard();

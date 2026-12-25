@@ -76,6 +76,10 @@
     <div class="f"><label for="s-days">Рабочих дней в месяце<small>Сколько дней ты сюда вписываешь</small></label><div class="step"><button type="button" data-st="-1" aria-label="Меньше">−</button><output id="s-days"></output><button type="button" data-st="1" aria-label="Больше">+</button></div></div>
     <h2>Комиссия Яндекса</h2>
     <div class="f"><label for="s-com">Обычный процент<small>Сам подставится в каждый новый день</small></label><input id="s-com" inputmode="decimal" placeholder="%" maxlength="5"></div>
+    <div id="rembox" hidden><h2>Напоминания</h2>
+    <div class="f"><label for="s-rem">Вписать заработок<small>Бот напишет, если день ещё пустой</small></label><input type="checkbox" role="switch" id="s-rem"></div>
+    <div class="f" id="rematbox"><label for="s-remAt">Во сколько<small>По Минску. С полуночи до 5 утра спросит про прошедший день</small></label><input type="time" id="s-remAt"></div>
+    <div class="f"><label for="s-remPay">Сроки платежей<small>За 3 дня и за день, в 10 утра. Про ФСЗН ещё за месяц и за неделю</small></label><input type="checkbox" role="switch" id="s-remPay"></div></div>
     <h2>Работник</h2>
     <div class="f"><label for="s-emp">Есть работник<small>Добавит налоги с его зарплаты</small></label><input type="checkbox" role="switch" id="s-emp"></div>
     <div id="empbox"><div class="f"><label for="s-wage">Зарплата до вычетов</label><input id="s-wage" inputmode="decimal" placeholder="руб."></div>
