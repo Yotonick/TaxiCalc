@@ -12,6 +12,7 @@ const SET = {
   start: nullOr(v => typeof v === 'string' && DATE.test(v)), empFrom: nullOr(v => typeof v === 'string' && DATE.test(v)),
   first: bool, benefit: bool, fsznOn: bool, emp: bool, other: bool,
   tax: nullOr(num), fszn: nullOr(num), wage: nullOr(num), bgs: num, com: nullOr(num),
+  rem: bool, remPay: bool, remAt: v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v),
   cm: v => ['none', 'p', 'r'].includes(v),
 };
 

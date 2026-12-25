@@ -33,6 +33,8 @@
 - `tgcloud/endpoints/`: `load`, `save`, `people` (кабинет владельца).
 - `cloud.js`: сравнивает записи в телефоне с базой и отправляет только изменения. Без связи всё копится в телефоне.
 
+**Напоминания.** `tgcloud/tasks/remind.js` запускается каждые 10 минут по расписанию из `tgcloud.jsonc`. Что и когда писать, решает `tgcloud/lib/remind.js`.
+
 **Заливка.** BotFather → бот → Serverless → CLI Access → скопируй ключ. GitHub → Settings → Secrets and variables → Actions → New repository secret, имя `TGCLOUD_TOKEN`. После этого каждый push в `main` сам обновляет бота. Вручную: Actions → «Залить в Telegram» → Run workflow.
 
 Заливка заменяет всё, что лежит в Serverless этого бота, на содержимое репозитория. Данные в базе не трогает.
