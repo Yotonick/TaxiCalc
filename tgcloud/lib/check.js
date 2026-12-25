@@ -10,7 +10,7 @@ const bool = v => typeof v === 'boolean';
 const SET = {
   city: v => [0, 1, 2].includes(v), days: v => Number.isInteger(v) && v >= 1 && v <= 31,
   start: nullOr(v => typeof v === 'string' && DATE.test(v)), empFrom: nullOr(v => typeof v === 'string' && DATE.test(v)),
-  first: bool, benefit: bool, fsznOn: bool, emp: bool, other: bool, share: bool,
+  first: bool, benefit: bool, fsznOn: bool, emp: bool, other: bool,
   tax: nullOr(num), fszn: nullOr(num), wage: nullOr(num), bgs: num, com: nullOr(num),
   cm: v => ['none', 'p', 'r'].includes(v),
 };

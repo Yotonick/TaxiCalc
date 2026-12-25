@@ -5,7 +5,7 @@ const MN = ['Январь','Февраль','Март','Апрель','Май','
 const MG = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD = ['пн','вт','ср','чт','пт','сб','вс'];
 const NAME = { tax: 'Единый налог', fszn: 'ФСЗН за себя', emp: 'Налоги за работника', extra: 'Доплата 6%' };
-const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false, share: false }, e: {}, paid: {}, ready: false });
+const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false }, e: {}, paid: {}, ready: false });
 
 /* ---------- данные ---------- */
 const isDate = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
@@ -17,7 +17,7 @@ function clean(r) { // проверка сохранённого и загруж
   if ([0, 1, 2].includes(q.city)) t.city = q.city;
   if (Number.isInteger(q.days) && q.days > 0 && q.days < 32) t.days = q.days;
   for (const k of ['start', 'empFrom']) if (isDate(q[k])) t[k] = q[k];
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other', 'share']) if (typeof q[k] === 'boolean') t[k] = q[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other']) if (typeof q[k] === 'boolean') t[k] = q[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) if (pos(q[k])) t[k] = q[k];
   if (['none', 'p', 'r'].includes(q.cm)) t.cm = q.cm;
   for (const k in r.paid || {}) if (/^(tax|fszn|emp|decl)-\d{4}(-\d\d)?$/.test(k) && r.paid[k]) s.paid[k] = true;
@@ -204,9 +204,9 @@ const drawRate = () => { const r = rate(); $('rate').innerHTML = `<span>В де�
 function drawSet() {
   const s = S.set; $('s-city').value = s.city === 2 && s.other ? '2b' : s.city;
   for (const k of ['start', 'empFrom']) $('s-' + k).value = s[k] || '';
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'share']) $('s-' + k).checked = s[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp']) $('s-' + k).checked = s[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs']) $('s-' + k).value = dec(s[k]);
-  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('sharebox').hidden = !tg; $('topeople').hidden = !owner; where(); drawRate();
+  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('topeople').hidden = !owner; where(); drawRate();
 }
 function where() { $('where').textContent = !tg ? 'Записи хранятся только в этом телефоне.' : state === 'ok' ? 'Всё сохранено в базе бота. Записи откроются на любом твоём устройстве.' : state === 'off' ? 'Часть записей пока только в этом телефоне: нет связи с базой.' : 'Сохраняю в базу бота…'; }
 $('v-set').addEventListener('input', e => {
@@ -230,7 +230,7 @@ async function drawPeople() {
   $('ptitle').textContent = 'Люди и записи'; $('pbody').innerHTML = '<p class="dim">Загружаю…</p>';
   try {
     const { people } = await call('people', {}); if (who || view() !== 'people') return;
-    $('pbody').innerHTML = people.map(p => `<button class="who" data-id="${+p.id}" ${p.share ? '' : 'disabled'}><b>${esc(p.name)}</b><span>${p.share ? plural(+p.days, 'день', 'дня', 'дней') + ' ›' : ''}</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}${p.share ? 'менял ' + human(iso(new Date(p.updated * 1000))) : 'доступ к записям не открыл'}</span></button>`).join('') || '<p>Пока никто не заходил.</p>';
+    $('pbody').innerHTML = people.map(p => `<button class="who" data-id="${+p.id}" ><b>${esc(p.name)}</b><span>${plural(+p.days, 'день', 'дня', 'дней')} ›</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}менял ${human(iso(new Date(p.updated * 1000)))}</span></button>`).join('') || '<p>Пока никто не заходил.</p>';
   } catch (e) { $('pbody').innerHTML = '<p>Не получилось загрузить. Проверь связь и открой раздел снова.</p>'; }
 }
 function drawWho() {
@@ -259,7 +259,6 @@ function wizard() {
     ['Есть льгота?', 'Пенсионер, инвалидность, многодетный родитель или родитель ребёнка с инвалидностью: ещё скидка на налог.', () => opt('benefit', a.benefit, yn), v => a.benefit = v.benefit === 'true'],
     ['Сколько дней в месяц вписываешь?', 'Если машина работает каждый день и ты вносишь всю её выручку, оставь 28. Если только свои смены, поставь их число.', () => `<div class="step"><button type="button" data-w="-1" aria-label="Меньше">−</button><output>${a.days}</output><button type="button" data-w="1" aria-label="Больше">+</button></div>`, () => {}],
   ];
-  if (tg && !owner) Q.push(['Показывать записи создателю бота?', 'Записи хранятся в базе этого бота. Если разрешишь, его создатель увидит в приложении твой заработок, налоги и отметки об оплате. Передумать можно в настройках.', () => opt('share', a.share, yn), v => a.share = v.share === 'true']);
   const f = $('wf'), draw = () => {
     if (i === Q.length) { const keep = S.set; S.set = a; const r = rate(); S.set = keep; f.innerHTML = `<h2 id="wq">Готово</h2><p>Каждый рабочий день откладывай на налоги</p><p style="font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.2">${fmt(r.day)} руб.</p><p class="dim" style="margin-bottom:20px">За ${MN[mi(r.use)].toLowerCase()} это ${fmt(r.sum)} руб. Работника добавишь в настройках, когда узнаешь зарплату.</p><div class="wnav"><button class="ghost" type="button" data-b>Назад</button><button class="main">Начать</button></div>`; }
     else { const q = Q[i]; f.innerHTML = `<div class="dots">${Q.map((_, n) => `<i class="${n <= i ? 'y' : ''}"></i>`).join('')}</div><h2 id="wq">${q[0]}</h2><p class="dim">${q[1]}</p><div class="opts">${q[2]()}</div><div class="wnav">${i ? '<button class="ghost" type="button" data-b>Назад</button>' : ''}<button class="main">Дальше</button></div>`; }
