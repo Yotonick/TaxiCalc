@@ -1,13 +1,12 @@
 import { table, integer, text, boolean, json, primaryKey } from 'sdk/db';
 
-// Люди. settings — настройки расчёта, share — разрешил ли человек владельцу смотреть записи.
+// Люди. settings — настройки расчёта.
 export const users = table('users', {
   tgId: integer('tg_id').primaryKey(),
   name: text('name').notNull(),
   username: text('username'),
   settings: json('settings'),
   ready: boolean('ready').default(false),
-  share: boolean('share').default(false),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
