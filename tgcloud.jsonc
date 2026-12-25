@@ -1,0 +1,4 @@
+{
+  // Страница мини-аппа. Папку собирает npm run build
+  "static": { "source": "dist" }
+}

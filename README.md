@@ -25,8 +25,22 @@
 
 Расчёт справочный, итоговые суммы нужно сверять с бухгалтером.
 
-## Запуск
+## Telegram
 
-Сборка не нужна: открой `index.html` или включи GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/ (root)`). Записи хранятся в браузере и никуда не отправляются.
+Мини-апп работает на [Telegram Serverless](https://core.telegram.org/bots/serverless): страница, функции и база лежат у Telegram.
 
-Тесты расчётов: `node --test`
+- `tgcloud/schema.js`: таблицы `users`, `days` (суммы в копейках), `paid`.
+- `tgcloud/endpoints/`: `load`, `save`, `people` (кабинет владельца).
+- `cloud.js`: сравнивает записи в телефоне с базой и отправляет только изменения. Без связи всё копится в телефоне.
+
+**Заливка.** BotFather → бот → Serverless → CLI Access → скопируй ключ. GitHub → Settings → Secrets and variables → Actions → New repository secret, имя `TGCLOUD_TOKEN`. После этого каждый push в `main` сам обновляет бота. Вручную: Actions → «Залить в Telegram» → Run workflow.
+
+Заливка заменяет всё, что лежит в Serverless этого бота, на содержимое репозитория. Данные в базе не трогает.
+
+**Владелец.** Кто первым напишет боту `/admin`, тот и владелец. Записи человека видны в кабинете, только если он разрешил это в приложении. При этом у создателя бота есть технический доступ ко всей базе.
+
+## Запуск без Telegram
+
+Сборка не нужна: открой `index.html` или включи GitHub Pages (Settings → Pages → Deploy from a branch → `main`, `/ (root)`). Вне Telegram записи хранятся только в браузере.
+
+Тесты расчётов: `npm test`
