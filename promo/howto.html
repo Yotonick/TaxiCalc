@@ -1,0 +1,36 @@
+<!DOCTYPE html><meta charset="utf-8">
+<style>@font-face{font-family:G;src:url(../fonts/golos-text-cyrillic-wght-normal.woff2);font-weight:400 900;unicode-range:U+0400-045F}@font-face{font-family:G;src:url(../fonts/golos-text-latin-wght-normal.woff2);font-weight:400 900;unicode-range:U+0000-00FF,U+2000-206F,U+2212}*{margin:0}body{overflow:hidden}text{font-family:G}</style>
+<svg id="s" width="960" height="540" viewBox="0 0 960 540" style="display:block"><defs><clipPath id="slotb"><path d="M502 167h396v440H502z"/></clipPath><clipPath id="scr"><rect x="502" y="44" width="396" height="560" rx="40"/></clipPath>
+<pattern id="ch" width="40" height="40" patternUnits="userSpaceOnUse" y="500"><path fill="#fff" d="M0 0h40v40H0z"/><path fill="#141414" d="M0 0h20v20H0zM20 20h20v20H20z"/></pattern></defs>
+<path fill="#ffd21f" d="M0 0h960v540H0z"/><path fill="url(#ch)" d="M0 500h960v40H0z"/>
+<g id="seg"></g><g id="heads"></g>
+<rect x="488" y="30" width="424" height="590" rx="54" fill="#000"/><rect x="502" y="44" width="396" height="560" rx="40" fill="#1c1c1e"/>
+<g clip-path="url(#scr)"><g id="a"></g><g id="b"></g><g id="c"></g></g>
+<circle id="tap" r="30" fill="#fff" stroke="#141414" stroke-width="4"/></svg>
+<script>
+const $=i=>document.getElementById(i),T=9.6,D=3.2,c=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a))),out=x=>1-(1-x)**3,io=x=>x<.5?4*x**3:1-(-2*x+2)**3/2;
+const t=(x,y,s,w,f,str,o='')=>`<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" fill="${f}" ${o}>${str}</text>`,E='text-anchor="end"',M='text-anchor="middle"';
+const H=[['Впиши','заработок','за день'],['Увидишь,','сколько','твоё'],['Бот','напомнит','о налогах']];
+const btn=(y,str,p,done)=>`<g transform="translate(700 ${y}) scale(${1-.05*p})"><rect x="-172" y="-38" width="344" height="76" rx="20" fill="${done?'#3a3a3d':'#ffd21f'}"/>${t(0,11,32,600,done?'#fff':'#141414',str,M)}</g>`;
+function draw(q){q=((q%T)+T)%T;const n=Math.floor(q/D),u=q-n*D;
+ $('seg').innerHTML=[0,1,2].map(i=>`<rect x="${56+i*112}" y="66" width="98" height="12" rx="6" fill="#141414" opacity=".2"/><rect x="${56+i*112}" y="66" width="${98*(i<n?1:i>n?0:c(u,0,D))}" height="12" rx="6" fill="#141414"/>`).join('');
+ // смена заголовка и экрана: новый приезжает справа, старый уходит влево
+ const go=io(c(u,D-.4,D)),pos=i=>i===n?-go:i===(n+1)%3?1-go:9;
+ $('heads').innerHTML=H.map((L,i)=>{const p=pos(i);return Math.abs(p)>1?'':`<g opacity="${Math.max(0,1-Math.abs(p)*1.6)}" transform="translate(${p*70} 0)">${L.map((s,j)=>t(54,186+j*82,74,800,'#141414',s,'letter-spacing="-2"')).join('')}</g>`}).join('');
+ ['a','b','c'].forEach((k,i)=>{const p=pos(i);$(k).setAttribute('transform',`translate(${p*410} 0)`)});
+ const ua=n===0?u:n===2?0:9,ub=n===1?u:n===0?0:9,uc=n===2?u:n===1?0:9;
+ // 1. ввод
+ const s=ua<.55?'':ua<.85?'2':ua<1.15?'25':'250',pa=c(ua,1.95,2.1)-c(ua,2.1,2.3),caret=ua<1.5||(ua*2%1<.5&&ua<2);
+ $('a').innerHTML=t(530,122,30,500,'#bab7ae','Сколько заработал')+t(528,262,124,800,s?'#fff':'#55554f',s||'0','letter-spacing="-5" id="v"')+t(868,262,34,600,'#fff','руб.',E)+`<path d="M530 288h340" stroke="#ffd21f" stroke-width="5"/>`+btn(372,ua>2.1?'Сохранено':'Сохранить',pa,ua>2.1);
+ if(s&&caret){const w=$('v').getComputedTextLength();$('a').insertAdjacentHTML('beforeend',`<path d="M${534+w} 168v96" stroke="#ffd21f" stroke-width="6"/>`)}
+ // 2. чек
+ const y=-330*(1-out(c(ub,.1,1))),k=out(c(ub,.9,1.5));
+ $('b').innerHTML=t(530,122,30,500,'#bab7ae','Заработал')+t(868,132,54,800,'#fff','250',E)+`<rect x="520" y="160" width="360" height="14" rx="7" fill="#000"/><g clip-path="url(#slotb)"><g transform="translate(0 ${y})"><path d="M532 168H868V474${'l-14 -13l-14 13'.repeat(12)}z" fill="#fff"/>${t(554,222,28,500,'#141414','Единый налог','letter-spacing="-.5"')}${t(846,222,29,700,'#141414','−11,40',E)}${t(554,272,28,500,'#141414','ФСЗН')}${t(846,272,29,700,'#141414','−12,05',E)}<path d="M554 300h292" stroke="#b9b4a6" stroke-width="3" stroke-dasharray="10 8"/>${t(554,344,30,600,'#141414','Чистыми')}<rect x="546" y="360" width="${308*k}" height="84" rx="12" fill="#ffd21f"/>${t(846,428,78,800,'#141414','226,55',E+' letter-spacing="-3"')}</g></g>`;
+ // 3. напоминание
+ const z=out(c(uc,.1,.6)),pc=c(uc,1.75,1.9)-c(uc,1.9,2.1),ok=uc>1.9;
+ $('c').innerHTML=`<g opacity="${z}" transform="translate(0 ${60*(1-z)})"><rect x="522" y="92" width="356" height="232" rx="26" fill="#2f2f32"/>${t(546,142,30,600,'#ffd21f','Скоро срок')}${t(546,196,32,600,'#fff','Единый налог')}${t(546,252,50,800,'#fff','319 руб.','letter-spacing="-1"')}${t(546,298,28,500,'#bab7ae','до 1 апреля')}</g>`+(z>.99||uc===0?'':'')+`<g opacity="${c(uc,.5,.8)}">${btn(388,ok?'Оплачено ✓'.replace(' ✓',''):'Оплатил',pc,ok)}${ok?`<path d="M566 388l12 12l22 -24" fill="none" stroke="#ffd21f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="60" stroke-dashoffset="${60*(1-c(uc,1.95,2.2))}"/>`:''}</g>`;
+ // палец
+ const A=n===0?[372,1.5,2.1]:n===2?[388,1.3,1.9]:null,tp=$('tap');if(!A)tp.setAttribute('opacity',0);else{const m=io(c(u,A[1],A[2]-.12)),v=c(u,A[1],A[1]+.2)-c(u,A[2]+.15,A[2]+.4),pr=n===0?pa:pc;tp.setAttribute('opacity',.92*v);tp.setAttribute('transform',`translate(${840-60*m} ${560+(A[0]+14-560)*m}) scale(${1-.25*pr})`)}
+}
+draw(+(location.hash.slice(1)||0));
+</script>
