@@ -95,6 +95,7 @@ const VIEWS = { day: drawDay, month: drawMonth, pay: drawPay, set: drawSet, peop
 const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'day';
 function route() {
   const v = view();
+  document.body.dataset.v = v;
   document.querySelectorAll('[data-view]').forEach(x => x.hidden = x.dataset.view !== v);
   document.querySelectorAll('#tabs a').forEach(a => a.hash === '#' + (v === 'people' ? 'set' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   VIEWS[v]();
