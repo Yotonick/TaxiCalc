@@ -35,6 +35,8 @@
 
 **Напоминания.** `tgcloud/tasks/remind.js` запускается каждые 10 минут по расписанию из `tgcloud.jsonc`. Что и когда писать, решает `tgcloud/lib/remind.js`.
 
+**Оформление.** `promo/`: аватарка, иконка загрузочного экрана и исходник гифки. Сама гифка лежит в `media/welcome.gif`. Описание бота ставит `tgcloud/tasks/setup.js` при каждой заливке, поэтому менять его нужно там, а не в BotFather.
+
 **Заливка.** BotFather → бот → Serverless → CLI Access → скопируй ключ. GitHub → Settings → Secrets and variables → Actions → New repository secret, имя `TGCLOUD_TOKEN`. После этого каждый push в `main` сам обновляет бота. Вручную: Actions → «Залить в Telegram» → Run workflow.
 
 Заливка заменяет всё, что лежит в Serverless этого бота, на содержимое репозитория. Данные в базе не трогает.
