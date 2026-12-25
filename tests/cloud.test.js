@@ -86,3 +86,17 @@ test('напоминания: один раз, не вписавшим, с по�
   globalThis.__fail = true; await run(); assert.deepEqual(only(), []); globalThis.__fail = false;
   await run(); await run(); assert.deepEqual(only(), [50]);
 });
+test('/start: гифка с кнопкой, а если не ушла, то текст; описание влезает в лимит', async () => {
+  const fs = require('node:fs'), root = require('node:path').join(__dirname, '../tgcloud/');
+  const load = f => import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(root + f, 'utf8').replace(/import \{ APP_URL \}.*\n/, "const APP_URL = 'https://x/';\n").replace(/import \{ claimOwner \}.*\n/, 'const claimOwner = async () => true;\n')));
+  const api = globalThis.__sdk.api, log = [], old = api.sendMessage; let fail = false;
+  Object.assign(api, { sendAnimation: async m => { if (fail) throw new Error('x'); log.push(['gif', m]); }, sendMessage: async m => log.push(['text', m]) });
+  for (const k of ['setChatMenuButton', 'setMyCommands', 'setMyDescription', 'setMyShortDescription']) api[k] = async m => log.push([k, m]);
+  const say = (await load('handlers/message.js')).default, msg = text => ({ text, chat: { id: 1, type: 'private' }, from: { id: 1 } });
+  const err = console.error; console.error = () => {};
+  await say(msg('/start')); fail = true; await say(msg('/start')); await say(msg('/admin')); console.error = err; api.sendMessage = old;
+  assert.deepEqual(log.map(x => x[0]), ['gif', 'text', 'text']); assert.ok(log[0][1].reply_markup);
+  await (await load('tasks/setup.js')).default();
+  const get = k => log.find(x => x[0] === k)[1];
+  assert.ok(get('setMyDescription').description.length <= 512); assert.ok(get('setMyShortDescription').short_description.length <= 120);
+});

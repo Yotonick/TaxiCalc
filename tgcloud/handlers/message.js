@@ -11,5 +11,9 @@ export default async function (message) {
       ? 'Ты владелец. В приложении открой Настройки → Люди и записи.'
       : 'У этого бота уже есть владелец.'
     : 'Впиши заработок за день, и я покажу, сколько отложить на налоги и сколько осталось чистыми.';
+  if (cmd === '/start' && APP_URL) try {
+    await api.sendAnimation({ chat_id: message.chat.id, animation: APP_URL + 'media/welcome.gif', caption: text, ...open });
+    return;
+  } catch (e) { console.error('welcome', e.message); } // гифка не ушла, отправим просто текст
   await api.sendMessage({ chat_id: message.chat.id, text, ...open });
 }
