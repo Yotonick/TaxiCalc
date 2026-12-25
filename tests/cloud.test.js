@@ -3,7 +3,7 @@ const Sync = require('../cloud.js');
 
 // Подмена sdk: настоящая SQLite в памяти и kv в Map
 const sql = new DatabaseSync(':memory:'), store = new Map(), sent = [];
-sql.exec(`CREATE TABLE users (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT, settings TEXT, ready INTEGER DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+sql.exec(`CREATE TABLE users (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT, settings TEXT, ready INTEGER DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE TABLE days (tg_id INTEGER NOT NULL, date TEXT NOT NULL, earned INTEGER NOT NULL, commission INTEGER NOT NULL, PRIMARY KEY (tg_id, date));
 CREATE TABLE paid (tg_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (tg_id, item));
 CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tg_id INTEGER, kind TEXT NOT NULL, ok INTEGER NOT NULL, text TEXT NOT NULL);`);
@@ -113,4 +113,13 @@ test('журнал: сбои без повторов, доставка напо�
   assert.deepEqual(log.map(x => x.kind), ['net', 'save']); assert.equal(log[0].text.length, 300);
   await assert.rejects(people({ log: true }, as(70)), /владельца/);
   sql.exec('UPDATE events SET at = 1'); await cleanLog(); assert.equal((await people({ log: true }, as(9))).log.length, 0);
+});
+
+test('входы: повтор за 10 минут не считается, в сбои не попадают', async () => {
+  const load = await ep('load'), people = await ep('people');
+  await load({}, as(80, 'Петя')); await load({}, as(80, 'Петя')); store.delete('visit:80'); await load({}, as(80, 'Петя'));
+  const all = (await people({ visits: true }, as(9))).visits.filter(v => v.id === 80), one = await people({ id: 80 }, as(9));
+  assert.equal(all.length, 2); assert.equal(all[0].name, 'Петя'); assert.equal(one.visits.length, 2); assert.ok(one.seen); assert.deepEqual(one.events, []);
+  assert.equal((await people({ log: true }, as(9))).log.filter(v => v.id === 80).length, 0);
+  await assert.rejects(people({ visits: true }, as(80)), /владельца/);
 });
