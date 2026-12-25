@@ -1,0 +1,205 @@
+{
+const $ = i => document.getElementById(i), C = Calc, KEY = 'taxicalc-v1';
+const MN = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const MG = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const WD = ['пн','вт','ср','чт','пт','сб','вс'];
+const NAME = { tax: 'Единый налог', fszn: 'ФСЗН за себя', emp: 'Налоги за работника', extra: 'Доплата 6%' };
+const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false }, e: {}, paid: {}, ready: false });
+
+/* ---------- данные ---------- */
+const isDate = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
+const pos = v => typeof v === 'number' && isFinite(v) && v >= 0;
+function clean(r) { // проверка сохранённого и загруженной копии
+  const s = fresh(); if (!r || typeof r !== 'object' || !r.e || typeof r.e !== 'object') throw 0;
+  for (const d in r.e) { const v = r.e[d]; if (!isDate(d) || !Number.isInteger(v?.a) || !Number.isInteger(v?.c) || v.a < 0 || v.c < 0) throw 0; s.e[d] = { a: v.a, c: v.c }; }
+  const q = r.set || {}, t = s.set;
+  if ([0, 1, 2].includes(q.city)) t.city = q.city;
+  if (Number.isInteger(q.days) && q.days > 0 && q.days < 32) t.days = q.days;
+  for (const k of ['start', 'empFrom']) if (isDate(q[k])) t[k] = q[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other']) if (typeof q[k] === 'boolean') t[k] = q[k];
+  for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) if (pos(q[k])) t[k] = q[k];
+  if (['none', 'p', 'r'].includes(q.cm)) t.cm = q.cm;
+  for (const k in r.paid || {}) if (/^(tax|fszn|emp|decl)-\d{4}(-\d\d)?$/.test(k) && r.paid[k]) s.paid[k] = true;
+  s.ready = !!r.ready; return s;
+}
+let S = fresh(), blocked = false;
+try { const r = localStorage.getItem(KEY); if (r) S = clean(JSON.parse(r)); } catch { try { localStorage.setItem(KEY + '-broken', localStorage.getItem(KEY)); } catch { blocked = true; } }
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { blocked = true; } };
+
+/* ---------- мелочи ---------- */
+const num = v => { const s = String(v).replace(/\s/g, '').replace(',', '.'); return /^(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : null; };
+const fmt = k => (k / 100).toLocaleString('ru-RU', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 }).replace('-', '−');
+const dec = v => v == null ? '' : String(v).replace('.', ',');
+const iso = d => d.getFullYear() + '-' + C.p2(d.getMonth() + 1) + '-' + C.p2(d.getDate());
+const dt = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8));
+const today = () => iso(new Date());
+const shift = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
+const mi = ym => +ym.slice(5, 7) - 1;
+const human = s => +s.slice(8) + ' ' + MG[mi(s)];
+const plural = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c);
+let tt;
+function toast(text, act, fn) {
+  $('toast').textContent = text;
+  if (act) { const b = document.createElement('button'); b.textContent = act; b.onclick = () => { $('toast').classList.remove('on'); fn(); }; $('toast').append(b); }
+  $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), act ? 6000 : 3000);
+}
+
+/* ---------- вкладки ---------- */
+let day = today(), ym = day.slice(0, 7), seen = day;
+const VIEWS = { day: drawDay, month: drawMonth, pay: drawPay, set: drawSet };
+const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'day';
+function route() {
+  const v = view();
+  document.querySelectorAll('[data-view]').forEach(x => x.hidden = x.dataset.view !== v);
+  document.querySelectorAll('#tabs a').forEach(a => a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  VIEWS[v]();
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+
+/* ---------- день ---------- */
+const mode = () => document.querySelector('[name=cm]:checked').value;
+const setMode = m => { document.querySelector(`[name=cm][value=${m}]`).checked = true; $('cbox').hidden = m === 'none'; $('cunit').textContent = m === 'p' ? '%' : 'руб.'; };
+function draft() {
+  const a = Math.round((num($('amount').value) || 0) * 100), c = num($('com').value) || 0, m = mode();
+  return { a, c: Math.min(a, m === 'p' ? Math.round(a * c / 100) : m === 'r' ? Math.round(c * 100) : 0) };
+}
+function openDay(d) {
+  day = d; const e = S.e[d], s = S.set;
+  $('amount').value = e ? fmt(e.a) : '';
+  if (e) { setMode(e.c ? 'r' : 'none'); $('com').value = e.c ? fmt(e.c) : ''; }
+  else { setMode(s.cm); $('com').value = s.cm === 'p' ? dec(s.com) : ''; }
+}
+function drawDay() {
+  const t = today(), mon = shift(day, -((dt(day).getDay() + 6) % 7));
+  $('dtitle').textContent = day === t ? 'Сегодня, ' + human(day) : human(day) + (day.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + day.slice(0, 4));
+  $('week').innerHTML = WD.map((w, i) => { const d = shift(mon, i); return `<button data-d="${d}" aria-pressed="${d === day}" aria-label="${human(d)}${S.e[d] ? ', записано' : ''}" ${S.e[d] ? 'data-e' : ''} class="${d === t ? 't' : ''}">${w}<b>${+d.slice(8)}</b></button>`; }).join('');
+  live();
+}
+function live() {
+  const v = draft(), m = C.month(S.set, { ...S.e, [day]: v }, day.slice(0, 7)), o = m.days[day], off = S.set.tax == null ? C.discount(S.set, day.slice(0, 7)) : 0;
+  const per = k => o[k] === 0 ? 'за этот месяц уже собрано' : `${fmt(m.need[k])} в месяц на ${plural(m.n, 'день', 'дня', 'дней')}`;
+  const L = [];
+  if (v.c) L.push(['Комиссия Яндекса', v.c, '']);
+  L.push([NAME.tax, o.tax, per('tax') + (off ? `, скидка ${off}% учтена` : '')]);
+  if (m.need.fszn) L.push([NAME.fszn, o.fszn, per('fszn')]);
+  if (m.need.emp) L.push([NAME.emp, o.emp, per('emp')]);
+  if (o.extra) L.push([NAME.extra, o.extra, 'выручка за квартал выше порога ' + fmt(m.limit)]);
+  $('lines').innerHTML = L.map(x => `<div class="ln"><span>${x[0]}</span><b>${x[1] ? '−' : ''}${fmt(x[1])}</b>${x[2] ? `<small>${x[2]}</small>` : ''}</div>`).join('');
+  $('net').textContent = v.a ? fmt(o.net) : '0';
+  $('note').textContent = !v.a ? 'Впиши заработок, и здесь появится, сколько осталось тебе.' : o.net < 0 ? 'Заработка не хватило на дневную долю налогов.' : !(o.sum) ? 'Налоги за месяц собраны. Сегодня всё твоё.' : `На налоги отложи ${fmt(o.sum)} руб.`;
+  const old = S.e[day], same = old && old.a === v.a && old.c === v.c;
+  $('save').disabled = !v.a || !!same; $('save').textContent = same ? 'Сохранено' : old ? 'Сохранить изменения' : 'Сохранить день';
+  $('del').hidden = !old;
+}
+$('week').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { openDay(b.dataset.d); drawDay(); document.querySelector(`#week [data-d="${day}"]`).focus({ preventScroll: true }); } };
+$('wprev').onclick = () => { openDay(shift(day, -7)); drawDay(); };
+$('wnext').onclick = () => { openDay(shift(day, 7)); drawDay(); };
+$('amount').oninput = $('com').oninput = live;
+$('cmode').onchange = () => { const m = mode(); setMode(m); $('com').value = m === 'p' ? dec(S.set.com) : ''; if (m !== 'none') $('com').focus(); live(); };
+$('form').onsubmit = e => { e.preventDefault(); $('save').click(); };
+$('save').onclick = () => {
+  const d = day, v = draft(), old = S.e[d], m = mode(); if (!v.a) return;
+  if (!old) { S.set.cm = m; if (m === 'p') S.set.com = num($('com').value); }
+  S.e[d] = v; store(); document.activeElement?.blur(); drawDay();
+  toast(blocked ? 'Браузер не даёт сохранить. Выключи приватный режим.' : 'Сохранено', blocked ? '' : 'Отменить', () => { if (old) S.e[d] = old; else delete S.e[d]; store(); openDay(d); route(); });
+};
+$('del').onclick = () => { const d = day, old = S.e[d]; delete S.e[d]; store(); openDay(d); drawDay(); toast('День удалён', 'Вернуть', () => { S.e[d] = old; store(); openDay(d); route(); }); };
+
+/* ---------- месяц ---------- */
+const pot = (name, have, need) => `<div class="pot"><div><span>${name}</span><span>${fmt(have)} из ${fmt(need)}</span></div><div class="track"><i style="width:${need ? Math.min(100, have / need * 100) : 0}%"></i></div></div>`;
+function drawMonth() {
+  const m = C.month(S.set, S.e, ym), ds = Object.keys(m.days), sum = f => ds.reduce((a, d) => a + f(d), 0), t = today();
+  $('mtitle').textContent = MN[mi(ym)] + ' ' + ym.slice(0, 4);
+  $('hero').innerHTML = `Чистыми<strong>${fmt(sum(d => m.days[d].net))}</strong><div><span>Заработал <b>${fmt(sum(d => S.e[d].a))}</b></span><span>Налоги <b>${fmt(sum(d => m.days[d].sum))}</b></span>${sum(d => S.e[d].c) ? `<span>Комиссия <b>${fmt(sum(d => S.e[d].c))}</b></span>` : ''}<span>Дней <b>${ds.length}</b></span></div>`;
+  let h = WD.map(w => `<span>${w}</span>`).join('') + '<i></i>'.repeat((dt(ym + '-01').getDay() + 6) % 7);
+  for (let i = 1; i <= C.monthLen(ym); i++) { const d = ym + '-' + C.p2(i), o = m.days[d]; h += `<button data-d="${d}" class="${o ? 'on' : ''} ${d === t ? 't' : ''}" aria-label="${human(d)}${o ? ', чистыми ' + fmt(o.net) : ''}">${i}<b>${o ? Math.round(o.net / 100).toLocaleString('ru-RU') : ''}</b></button>`; }
+  $('cal').innerHTML = h;
+  $('pots').innerHTML = ['tax', 'fszn', 'emp'].filter(k => m.need[k]).map(k => pot(NAME[k], m.need[k] - m.left[k], m.need[k])).join('');
+  const left = m.left.tax + m.left.fszn + m.left.emp;
+  $('mnote').textContent = (left ? `Осталось отложить ${fmt(left)} руб.` : 'Всё собрано, дальше без вычетов.') + (m.revenue > m.limit * .8 ? ` Выручка за квартал ${fmt(m.revenue)} руб., порог ${fmt(m.limit)}. С суммы выше порога платится 6%.` : '') + (ym > C.KNOWN_UNTIL ? ' Ставки на этот год ещё не внесены, считаем по последним известным.' : '');
+}
+$('cal').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { openDay(b.dataset.d); location.hash = 'day'; } };
+$('mprev').onclick = () => { ym = C.addMonth(ym, -1); drawMonth(); }; $('mnext').onclick = () => { ym = C.addMonth(ym, 1); drawMonth(); };
+
+/* ---------- платежи ---------- */
+function payments() {
+  const t = today(), cur = t.slice(0, 7), begin = S.set.start || Object.keys(S.e).sort()[0] || t, b = begin.slice(0, 7), out = [];
+  const next = C.addMonth(b > cur ? b : cur, 1), from = C.monthDiff(b, cur) > 24 ? C.addMonth(cur, -24) : b;
+  for (let m = from; m <= next; m = C.addMonth(m, 1)) out.push({ k: 'tax-' + m, name: 'Единый налог за ' + MN[mi(m)].toLowerCase(), sum: C.monthly(S.set, m).tax, due: m === b ? begin : m + '-01', first: m === b });
+  const q = C.quarterOf(C.addMonth(cur, 3))[0], qb = C.quarterOf(b)[0];
+  for (const x of new Set([qb, C.quarterOf(cur)[0], q])) if (x >= qb) out.push({ k: 'decl-' + x, name: `Декларация за ${['I', 'II', 'III', 'IV'][mi(x) / 3]} квартал ${x.slice(0, 4)}`, due: x === qb ? begin : x + '-01', first: x === qb });
+  if (S.set.fsznOn) for (let y = +b.slice(0, 4); y <= +cur.slice(0, 4); y++) {
+    let need = 0, have = 0;
+    for (let m = y + '-01'; m <= y + '-12'; m = C.addMonth(m, 1)) if (m >= b && m <= cur) { const r = C.month(S.set, S.e, m); need += r.need.fszn; have += r.need.fszn - r.left.fszn; }
+    if (need) out.push({ k: 'fszn-' + y, name: `ФСЗН за ${y} год`, sum: need, have, due: y + 1 + '-03-31', open: y === +cur.slice(0, 4) });
+  }
+  const emp = C.monthly(S.set, cur).emp; if (emp) out.push({ k: 'emp-' + cur, name: 'Налоги за работника, ' + MN[mi(cur)].toLowerCase(), sum: emp });
+  return out.sort((a, z) => (a.due || '9') < (z.due || '9') ? -1 : 1);
+}
+function drawPay() {
+  const t = today(), all = payments();
+  const card = p => {
+    const n = p.due ? Math.round((dt(p.due) - dt(t)) / 864e5) : 0, late = p.due && n < 0 && !S.paid[p.k];
+    const when = !p.due ? 'Каждый месяц, точный срок спроси у бухгалтера' : p.first ? `До начала работы (${human(p.due)})` : `До ${human(p.due)} ${p.due.slice(0, 4)}` + (late ? ', срок прошёл' : S.paid[p.k] ? '' : n === 0 ? ', сегодня' : ', ' + (n < 60 ? 'через ' + plural(n, 'день', 'дня', 'дней') : 'время есть'));
+    return `<li class="pay"><h2>${p.name}</h2><b>${p.sum == null ? '' : fmt(p.sum) + ' руб.'}</b><p class="${late ? 'late' : ''}">${when}${p.open ? '. Сумма растёт каждый месяц' : ''}</p>${p.have != null && !S.paid[p.k] ? pot('Отложено', p.have, p.sum) : ''}${p.open && !S.paid[p.k] ? '' : `<button class="ghost" data-k="${p.k}">${S.paid[p.k] ? 'Вернуть в список' : p.sum == null ? 'Подал' : 'Оплатил'}</button>`}</li>`;
+  };
+  const a = all.filter(p => !S.paid[p.k]), d = all.filter(p => S.paid[p.k]);
+  $('plist').innerHTML = a.map(card).join(''); $('dlist').innerHTML = d.map(card).join('');
+  $('done').hidden = !d.length; $('done').firstElementChild.textContent = 'Уже сделано: ' + d.length;
+}
+$('v-pay').onclick = e => { const k = e.target.dataset?.k; if (!k) return; const was = S.paid[k]; const flip = v => { if (v) S.paid[k] = true; else delete S.paid[k]; store(); drawPay(); }; flip(!was); if (!was) toast('Отмечено', 'Отменить', () => flip(false)); };
+
+/* ---------- настройки ---------- */
+function rate() {
+  const m = today().slice(0, 7), use = S.set.start && S.set.start.slice(0, 7) > m ? S.set.start.slice(0, 7) : C.addMonth(m, 1), n = C.monthly(S.set, use), d = C.splitDays(S.set, use);
+  return { use, sum: n.tax + n.fszn + n.emp, day: ['tax', 'fszn', 'emp'].reduce((a, k) => a + Math.ceil(n[k] / d), 0), off: S.set.tax == null ? C.discount(S.set, use) : 0 };
+}
+const drawRate = () => { const r = rate(); $('rate').innerHTML = `<span>В день на налоги</span><b>${fmt(r.day)} руб.</b><small>${MN[mi(r.use)]} ${r.use.slice(0, 4)}: всего ${fmt(r.sum)} руб. за месяц${r.off ? `, скидка ${r.off}%` : ''}</small>`; };
+function drawSet() {
+  const s = S.set; $('s-city').value = s.city === 2 && s.other ? '2b' : s.city;
+  for (const k of ['start', 'empFrom']) $('s-' + k).value = s[k] || '';
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp']) $('s-' + k).checked = s[k];
+  for (const k of ['tax', 'fszn', 'wage', 'bgs']) $('s-' + k).value = dec(s[k]);
+  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; drawRate();
+}
+$('v-set').addEventListener('input', e => {
+  const k = e.target.id.slice(2), s = S.set, x = e.target; if (!e.target.id.startsWith('s-')) return;
+  if (k === 'city') { s.city = parseInt(x.value); s.other = x.value === '2b'; } else if (x.type === 'checkbox') s[k] = x.checked; else if (x.type === 'date') s[k] = x.value || null; else s[k] = num(x.value) ?? (k === 'bgs' ? .6 : null);
+  if (k === 'first' && s.first && !s.start) toast('Укажи дату «Работаю с», от неё считаются 3 месяца');
+  $('empbox').hidden = !s.emp; store(); drawRate();
+});
+$('v-set').addEventListener('click', e => { const n = +e.target.dataset?.st; if (n) { S.set.days = Math.min(31, Math.max(1, S.set.days + n)); store(); $('s-days').textContent = S.set.days; drawRate(); } });
+$('exp').onclick = async () => { const t = JSON.stringify(S); try { await navigator.clipboard.writeText(t); toast('Скопировано. Вставь в «Избранное» или заметки'); } catch { $('ibox').hidden = false; $('txt').value = t; $('txt').select(); toast('Скопируй текст из поля'); } };
+$('imp').onclick = () => { $('ibox').hidden = false; $('txt').value = ''; $('txt').focus(); };
+$('load').onclick = () => { let n; try { n = clean(JSON.parse($('txt').value)); } catch { return toast('Не похоже на копию. Вставь текст целиком'); } const old = S; S = n; store(); openDay(day); drawSet(); $('ibox').hidden = true; toast('Загружено дней: ' + Object.keys(S.e).length, 'Отменить', () => { S = old; store(); openDay(day); route(); }); };
+$('again').onclick = () => wizard();
+
+/* ---------- первая настройка ---------- */
+function wizard() {
+  const a = { ...S.set, start: S.set.start || today() }; let i = 0;
+  const opt = (n, cur, L) => L.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''}><span>${t}</span></label>`).join('');
+  const yn = [['true', 'Да'], ['false', 'Нет']];
+  const Q = [
+    ['Где ИП стоит на учёте?', 'От города зависит единый налог.', () => opt('city', a.city === 2 && a.other ? '2b' : a.city, [['2', 'Бобруйск'], ['1', 'Облцентр или Минский район'], ['0', 'Минск'], ['2b', 'Другой город']]), v => { a.city = parseInt(v.city); a.other = v.city === '2b'; }],
+    ['С какого дня работаешь на себя?', 'Нужно для первого платежа и скидки.', () => `<input type="date" name="start" value="${a.start}" aria-label="Дата начала" required>`, v => { if (isDate(v.start)) a.start = v.start; }],
+    ['Это твоё первое ИП?', 'Если открыл впервые, единый налог первые 3 месяца меньше на 25%.', () => opt('first', a.first, yn), v => a.first = v.first === 'true'],
+    ['Есть льгота?', 'Пенсионер, инвалидность, многодетный родитель или родитель ребёнка с инвалидностью: ещё скидка на налог.', () => opt('benefit', a.benefit, yn), v => a.benefit = v.benefit === 'true'],
+    ['Сколько дней в месяц вписываешь?', 'Если машина работает каждый день и ты вносишь всю её выручку, оставь 28. Если только свои смены, поставь их число.', () => `<div class="step"><button type="button" data-w="-1" aria-label="Меньше">−</button><output>${a.days}</output><button type="button" data-w="1" aria-label="Больше">+</button></div>`, () => {}],
+  ];
+  const f = $('wf'), draw = () => {
+    if (i === Q.length) { const keep = S.set; S.set = a; const r = rate(); S.set = keep; f.innerHTML = `<h2 id="wq">Готово</h2><p>Каждый рабочий день откладывай на налоги</p><p style="font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.2">${fmt(r.day)} руб.</p><p class="dim" style="margin-bottom:20px">За ${MN[mi(r.use)].toLowerCase()} это ${fmt(r.sum)} руб. Работника добавишь в настройках, когда узнаешь зарплату.</p><div class="wnav"><button class="ghost" type="button" data-b>Назад</button><button class="main">Начать</button></div>`; }
+    else { const q = Q[i]; f.innerHTML = `<div class="dots">${Q.map((_, n) => `<i class="${n <= i ? 'y' : ''}"></i>`).join('')}</div><h2 id="wq">${q[0]}</h2><p class="dim">${q[1]}</p><div class="opts">${q[2]()}</div><div class="wnav">${i ? '<button class="ghost" type="button" data-b>Назад</button>' : ''}<button class="main">Дальше</button></div>`; }
+  };
+  f.onclick = e => { const w = +e.target.dataset?.w; if (w) { a.days = Math.min(31, Math.max(1, a.days + w)); f.querySelector('output').textContent = a.days; } if ('b' in (e.target.dataset || {})) { i--; draw(); } };
+  f.onsubmit = e => { e.preventDefault(); if (i < Q.length) { Q[i][3](Object.fromEntries(new FormData(f))); i++; draw(); } else { S.set = a; S.ready = true; store(); $('wiz').close(); openDay(day); route(); } };
+  $('wiz').onclose = () => { if (!S.ready) { S.ready = true; store(); } };
+  draw(); $('wiz').showModal();
+}
+
+document.addEventListener('visibilitychange', () => { // приложение открыли на следующий день
+  if (document.hidden || seen === today()) return; const was = seen; seen = today();
+  if (day === was && !(draft().a && !S.e[day])) { openDay(seen); ym = seen.slice(0, 7); } route();
+});
+openDay(day); route(); if (!S.ready) wizard();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TaxiCalc: чистыми за смену</title>
+<meta name="description" content="Вписываешь заработок за день в такси, видишь налоги и сколько осталось чистыми.">
+<meta name="theme-color" content="#ffd21f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TaxiCalc">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="tabs" aria-label="Разделы">
+  <a href="#day"><svg viewBox="0 0 24 24"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.500 5.500h7a2 2 0 0 1 1.900 1.300L19 11M4 11h16v6H4zM6 17v2M18 17v2M7.500 14h.01M16.500 14h.01M10 5.500V3h4v2.500"/></svg>День</a>
+  <a href="#month"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8"/></svg>Месяц</a>
+  <a href="#pay"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9.500 8h5M9.500 12h5"/></svg>Платежи</a>
+  <a href="#set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Настройки</a>
+</nav>
+<main>
+  <section id="v-day" data-view="day">
+    <div class="wrap">
+      <header class="bar"><button class="ar" id="wprev" aria-label="Предыдущая неделя">‹</button><h1 id="dtitle"></h1><button class="ar" id="wnext" aria-label="Следующая неделя">›</button></header>
+      <div id="week"></div>
+      <div class="cols">
+        <form id="form" autocomplete="off">
+          <label for="amount">Сколько заработал за день</label>
+          <div class="sum"><input id="amount" inputmode="decimal" placeholder="0" maxlength="10"><span>руб.</span></div>
+          <fieldset><legend>Комиссия Яндекса</legend>
+            <div class="seg" id="cmode"><label><input type="radio" name="cm" value="none"><span>Уже вычтена</span></label><label><input type="radio" name="cm" value="p"><span>В %</span></label><label><input type="radio" name="cm" value="r"><span>В рублях</span></label></div>
+            <div class="com" id="cbox" hidden><label for="com">Вычесть</label><input id="com" inputmode="decimal" placeholder="0" maxlength="8"><span id="cunit">%</span></div>
+          </fieldset>
+        </form>
+        <div class="receipt" aria-live="polite">
+          <div class="cut"><div id="lines"></div><div class="total"><span>Чистыми</span><output id="net">0</output></div><p id="note"></p></div>
+        </div>
+        <div class="act"><button class="main" id="save" type="button">Сохранить</button><button class="ghost" id="del" type="button" hidden>Удалить день</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-month" data-view="month" hidden><div class="wrap">
+    <header class="bar"><button class="ar" id="mprev" aria-label="Предыдущий месяц">‹</button><h1 id="mtitle"></h1><button class="ar" id="mnext" aria-label="Следующий месяц">›</button></header>
+    <div id="hero"></div>
+    <div class="cols"><div><div id="cal"></div><p class="dim">Нажми на день, чтобы посмотреть или исправить.</p></div>
+    <div><h2>Отложено на налоги</h2><div id="pots"></div><p id="mnote"></p></div></div>
+  </div></section>
+
+  <section id="v-pay" data-view="pay" hidden><div class="wrap narrow">
+    <h1 class="solo">Платежи</h1><p class="dim">Отмечай оплаченное, чтобы ничего не забыть.</p>
+    <ul id="plist"></ul>
+    <details id="done"><summary></summary><ul id="dlist"></ul></details>
+  </div></section>
+
+  <section id="v-set" data-view="set" hidden><div class="wrap narrow">
+    <h1 class="solo">Настройки</h1>
+    <div id="rate" class="rate"></div>
+    <h2>Моё ИП</h2>
+    <div class="f"><label for="s-city">Где стоит на учёте</label><select id="s-city"><option value="2">Бобруйск</option><option value="2b">Другой город</option><option value="1">Облцентр или Минский район</option><option value="0">Минск</option></select></div>
+    <div class="f"><label for="s-start">Работаю с</label><input type="date" id="s-start"></div>
+    <div class="f"><label for="s-first">ИП открыто впервые<small>Скидка 25% на единый налог первые 3 месяца</small></label><input type="checkbox" role="switch" id="s-first"></div>
+    <div class="f"><label for="s-benefit">Есть льгота<small>Пенсионер, инвалидность, многодетный родитель: скидка 20%</small></label><input type="checkbox" role="switch" id="s-benefit"></div>
+    <div class="f"><label for="s-fsznOn">Плачу ФСЗН за себя<small>Не обязаны пенсионеры, студенты-дневники и родители в отпуске по уходу</small></label><input type="checkbox" role="switch" id="s-fsznOn"></div>
+    <h2>Как делить налог по дням</h2>
+    <div class="f"><label for="s-days">Рабочих дней в месяце<small>Сколько дней ты сюда вписываешь</small></label><div class="step"><button type="button" data-st="-1" aria-label="Меньше">−</button><output id="s-days"></output><button type="button" data-st="1" aria-label="Больше">+</button></div></div>
+    <h2>Работник</h2>
+    <div class="f"><label for="s-emp">Есть работник<small>Добавит налоги с его зарплаты</small></label><input type="checkbox" role="switch" id="s-emp"></div>
+    <div id="empbox"><div class="f"><label for="s-wage">Зарплата до вычетов</label><input id="s-wage" inputmode="decimal" placeholder="руб."></div>
+    <div class="f"><label for="s-empFrom">Работает с</label><input type="date" id="s-empFrom"></div>
+    <div class="f"><label for="s-bgs">Белгосстрах, %<small>Свой тариф смотри в уведомлении Белгосстраха</small></label><input id="s-bgs" inputmode="decimal"></div>
+    <p class="dim">Считаем 34% в ФСЗН и Белгосстрах сверху, 13% и 1% из зарплаты. Вычеты не учтены. Зарплата на руки из «чистыми» не вычитается.</p></div>
+    <details class="more"><summary>Свои суммы вместо ставок</summary>
+      <div class="f"><label for="s-tax">Единый налог в месяц</label><input id="s-tax" inputmode="decimal" placeholder="по закону"></div>
+      <div class="f"><label for="s-fszn">ФСЗН в месяц</label><input id="s-fszn" inputmode="decimal" placeholder="по закону"></div></details>
+    <details class="more"><summary>Откуда цифры</summary>
+      <table><thead><tr><th>Единый налог</th><th>2026 и янв. 2027</th><th>с фев. 2027</th></tr></thead><tbody><tr><td>Минск</td><td>400</td><td>425</td></tr><tr><td>Облцентры, Минский р-н</td><td>350</td><td>372</td></tr><tr><td>Остальные города</td><td>300</td><td>319</td></tr></tbody></table>
+      <p>ФСЗН за себя: 35% от минимальной зарплаты (858 руб. в 2026, 964 руб. в 2027). Платится раз в год, до 31 марта.</p>
+      <p>Если выручка за квартал больше 40 единых налогов, с превышения платится ещё 6%.</p>
+      <p>Приложение считает справочно. Итоговые суммы сверяй с бухгалтером или налоговой.</p></details>
+    <h2>Мои данные</h2><p class="dim">Записи хранятся только в этом телефоне.</p>
+    <div class="btns"><button class="ghost" id="exp">Скопировать копию</button><button class="ghost" id="imp">Загрузить копию</button><button class="ghost" id="again">Пройти настройку заново</button></div>
+    <div id="ibox" hidden><label for="txt">Текст копии</label><textarea id="txt"></textarea><button class="main" id="load">Заменить мои данные</button></div>
+  </div></section>
+</main>
+<dialog id="wiz" aria-labelledby="wq"><form method="dialog" id="wf"></form></dialog>
+<div id="toast" role="status"></div>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
