@@ -1,0 +1,33 @@
+name: Залить в Telegram
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: telegram
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - name: Есть ли ключ
+        id: key
+        run: |
+          if [ -n "$TGCLOUD_TOKEN" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::warning::Добавь секрет TGCLOUD_TOKEN: Settings → Secrets and variables → Actions"; fi
+      - name: Заливка
+        if: steps.key.outputs.ok
+        run: |
+          APP="${TGCLOUD_TOKEN%%:*}"
+          case "$APP" in app[0-9]*) ;; *) echo "::error::Это не ключ из Serverless → CLI Access (он начинается с app)"; exit 1;; esac
+          echo "export const APP_URL = 'https://$APP.tgcloud.ai/';" > tgcloud/lib/app.js
+          npm run build
+          npx tgcloud push --force
+          npx tgcloud migrate --safe
+          npx tgcloud run tasks/setup

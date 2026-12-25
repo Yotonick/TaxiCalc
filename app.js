@@ -1,10 +1,11 @@
 {
-const $ = i => document.getElementById(i), C = Calc, KEY = 'taxicalc-v1';
+const $ = i => document.getElementById(i), C = Calc, TG_HOST = /(^|\.)tgcloud\.ai$/.test(location.hostname);
+let KEY = 'taxicalc-v1', tg = null, owner = false; // tg: мы внутри Telegram и записи лежат в базе бота
 const MN = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const MG = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 const WD = ['пн','вт','ср','чт','пт','сб','вс'];
 const NAME = { tax: 'Единый налог', fszn: 'ФСЗН за себя', emp: 'Налоги за работника', extra: 'Доплата 6%' };
-const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false }, e: {}, paid: {}, ready: false });
+const fresh = () => ({ set: { ...C.DEFAULTS, cm: 'none', com: null, other: false, share: false }, e: {}, paid: {}, ready: false });
 
 /* ---------- данные ---------- */
 const isDate = s => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s);
@@ -16,15 +17,60 @@ function clean(r) { // проверка сохранённого и загруж
   if ([0, 1, 2].includes(q.city)) t.city = q.city;
   if (Number.isInteger(q.days) && q.days > 0 && q.days < 32) t.days = q.days;
   for (const k of ['start', 'empFrom']) if (isDate(q[k])) t[k] = q[k];
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other']) if (typeof q[k] === 'boolean') t[k] = q[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'other', 'share']) if (typeof q[k] === 'boolean') t[k] = q[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs', 'com']) if (pos(q[k])) t[k] = q[k];
   if (['none', 'p', 'r'].includes(q.cm)) t.cm = q.cm;
   for (const k in r.paid || {}) if (/^(tax|fszn|emp|decl)-\d{4}(-\d\d)?$/.test(k) && r.paid[k]) s.paid[k] = true;
   s.ready = !!r.ready; return s;
 }
 let S = fresh(), blocked = false;
-try { const r = localStorage.getItem(KEY); if (r) S = clean(JSON.parse(r)); } catch { try { localStorage.setItem(KEY + '-broken', localStorage.getItem(KEY)); } catch { blocked = true; } }
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { blocked = true; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { blocked = true; } };
+function readLocal() {
+  try { const r = localStorage.getItem(KEY); if (r) S = clean(JSON.parse(r)); } catch { try { localStorage.setItem(KEY + '-broken', localStorage.getItem(KEY)); } catch { blocked = true; } }
+}
+const store = () => { put(KEY, S); if (tg) push(); };
+
+/* ---------- база в Telegram ---------- */
+// В телефоне лежит копия, чтобы работать без связи. base: то, что уже точно есть в базе.
+let base = fresh(), loaded = false, sending = false, state = 'wait', retry;
+const call = (name, input) => new Promise((ok, no) => {
+  const t = setTimeout(() => no({ type: 'TIMEOUT' }), 20000);
+  try { tg.Serverless.call(name, input, (err, r) => { clearTimeout(t); err ? no(err) : ok(r); }); } catch (e) { clearTimeout(t); no(e); }
+});
+function status(s, err) {
+  state = s; const el = $('net-off'); el.hidden = s !== 'off';
+  if (s === 'off') { el.textContent = err?.type === 'UNAUTHORIZED' ? 'Закрой приложение и открой заново из бота' : err?.type === 'ENDPOINT_ERROR' ? 'База не приняла запись. Сообщи создателю бота' : 'Нет связи. Записи сохранятся, когда она появится'; clearTimeout(retry); retry = setTimeout(sync, 15000); }
+  if (view() === 'set') where();
+}
+async function push() {
+  if (!loaded || sending) return; sending = true;
+  try { for (let ops; ops = Sync.diff(S, base, 90);) { status('wait'); const sent = JSON.parse(JSON.stringify(ops)); await call('save', sent); base = Sync.apply(base, sent); put(KEY + '-base', base); } status('ok'); }
+  catch (e) { status('off', e); }
+  sending = false;
+}
+async function pull() {
+  if (sending) return; sending = true;
+  try {
+    const r = await call('load', {}), mine = Sync.diff(S, base);
+    owner = r.owner;
+    if (r.state) { base = clean({ ...r.state, set: r.state.set || {} }); S = Sync.apply(base, mine); } else base = fresh(); // человека в базе нет: отправим всё, что есть в телефоне
+    put(KEY, S); put(KEY + '-base', base); loaded = true;
+    if (!(draft().a && !S.e[day])) openDay(day);
+    route(); if (!S.ready && !$('wiz').open) wizard();
+  } catch (e) { status('off', e); }
+  sending = false; if (loaded) push();
+}
+const sync = () => loaded ? push() : pull();
+addEventListener('online', () => { if (tg) sync(); });
+async function telegram() { // подключить Telegram, если страницу открыл бот
+  if (!TG_HOST) return;
+  await new Promise(done => { const s = document.createElement('script'); s.src = 'https://telegram.org/js/telegram-web-app.js'; s.onload = s.onerror = done; setTimeout(done, 8000); document.head.append(s); });
+  const w = window.Telegram?.WebApp, id = w?.initDataUnsafe?.user?.id;
+  if (!w?.initData || !id || !w.Serverless) return;
+  tg = w; KEY += ':' + id;
+  const theme = () => { document.documentElement.dataset.theme = tg.colorScheme; };
+  theme(); tg.onEvent('themeChanged', theme); tg.ready(); tg.expand();
+}
 
 /* ---------- мелочи ---------- */
 const num = v => { const s = String(v).replace(/\s/g, '').replace(',', '.'); return /^(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : null; };
@@ -46,12 +92,12 @@ function toast(text, act, fn) {
 
 /* ---------- вкладки ---------- */
 let day = today(), ym = day.slice(0, 7), seen = day;
-const VIEWS = { day: drawDay, month: drawMonth, pay: drawPay, set: drawSet };
+const VIEWS = { day: drawDay, month: drawMonth, pay: drawPay, set: drawSet, people: drawPeople };
 const view = () => VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'day';
 function route() {
   const v = view();
   document.querySelectorAll('[data-view]').forEach(x => x.hidden = x.dataset.view !== v);
-  document.querySelectorAll('#tabs a').forEach(a => a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('#tabs a').forEach(a => a.hash === '#' + (v === 'people' ? 'set' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   VIEWS[v]();
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
@@ -158,10 +204,11 @@ const drawRate = () => { const r = rate(); $('rate').innerHTML = `<span>В де�
 function drawSet() {
   const s = S.set; $('s-city').value = s.city === 2 && s.other ? '2b' : s.city;
   for (const k of ['start', 'empFrom']) $('s-' + k).value = s[k] || '';
-  for (const k of ['first', 'benefit', 'fsznOn', 'emp']) $('s-' + k).checked = s[k];
+  for (const k of ['first', 'benefit', 'fsznOn', 'emp', 'share']) $('s-' + k).checked = s[k];
   for (const k of ['tax', 'fszn', 'wage', 'bgs']) $('s-' + k).value = dec(s[k]);
-  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; drawRate();
+  $('s-days').textContent = s.days; $('empbox').hidden = !s.emp; $('sharebox').hidden = !tg; $('topeople').hidden = !owner; where(); drawRate();
 }
+function where() { $('where').textContent = !tg ? 'Записи хранятся только в этом телефоне.' : state === 'ok' ? 'Всё сохранено в базе бота. Записи откроются на любом твоём устройстве.' : state === 'off' ? 'Часть записей пока только в этом телефоне: нет связи с базой.' : 'Сохраняю в базу бота…'; }
 $('v-set').addEventListener('input', e => {
   const k = e.target.id.slice(2), s = S.set, x = e.target; if (!e.target.id.startsWith('s-')) return;
   if (k === 'city') { s.city = parseInt(x.value); s.other = x.value === '2b'; } else if (x.type === 'checkbox') s[k] = x.checked; else if (x.type === 'date') s[k] = x.value || null; else s[k] = num(x.value) ?? (k === 'bgs' ? .6 : null);
@@ -173,6 +220,32 @@ $('exp').onclick = async () => { const t = JSON.stringify(S); try { await naviga
 $('imp').onclick = () => { $('ibox').hidden = false; $('txt').value = ''; $('txt').focus(); };
 $('load').onclick = () => { let n; try { n = clean(JSON.parse($('txt').value)); } catch { return toast('Не похоже на копию. Вставь текст целиком'); } const old = S; S = n; store(); openDay(day); drawSet(); $('ibox').hidden = true; toast('Загружено дней: ' + Object.keys(S.e).length, 'Отменить', () => { S = old; store(); openDay(day); route(); }); };
 $('again').onclick = () => wizard();
+
+/* ---------- кабинет владельца ---------- */
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let who = null, wym = '';
+async function drawPeople() {
+  if (!owner) { location.replace('#set'); return; }
+  if (who) return drawWho();
+  $('ptitle').textContent = 'Люди и записи'; $('pbody').innerHTML = '<p class="dim">Загружаю…</p>';
+  try {
+    const { people } = await call('people', {}); if (who || view() !== 'people') return;
+    $('pbody').innerHTML = people.map(p => `<button class="who" data-id="${+p.id}" ${p.share ? '' : 'disabled'}><b>${esc(p.name)}</b><span>${p.share ? plural(+p.days, 'день', 'дня', 'дней') + ' ›' : ''}</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}${p.share ? 'менял ' + human(iso(new Date(p.updated * 1000))) : 'доступ к записям не открыл'}</span></button>`).join('') || '<p>Пока никто не заходил.</p>';
+  } catch (e) { $('pbody').innerHTML = '<p>Не получилось загрузить. Проверь связь и открой раздел снова.</p>'; }
+}
+function drawWho() {
+  const { name, s } = who, m = C.month(s.set, s.e, wym), ds = Object.keys(m.days), sum = f => ds.reduce((a, d) => a + f(d), 0);
+  $('ptitle').textContent = name;
+  $('pbody').innerHTML = `<div class="nav bar"><button class="ar" data-m="-1" aria-label="Предыдущий месяц">‹</button><b>${MN[mi(wym)]} ${wym.slice(0, 4)}</b><button class="ar" data-m="1" aria-label="Следующий месяц">›</button></div>
+    <div class="hero">Чистыми<strong>${fmt(sum(d => m.days[d].net))}</strong><div><span>Заработал <b>${fmt(sum(d => s.e[d].a))}</b></span><span>Налоги <b>${fmt(sum(d => m.days[d].sum))}</b></span></div></div>
+    ${ds.length ? `<table><thead><tr><th>День</th><th>Заработал</th><th>Налоги</th><th>Чистыми</th></tr></thead><tbody>${ds.reverse().map(d => `<tr><td>${human(d)}</td><td>${fmt(s.e[d].a)}</td><td>${fmt(m.days[d].sum)}</td><td><b>${fmt(m.days[d].net)}</b></td></tr>`).join('')}</tbody></table>` : '<p>В этом месяце записей нет.</p>'}`;
+}
+$('pbody').onclick = async e => {
+  const m = e.target.closest('[data-m]'), p = e.target.closest('[data-id]');
+  if (m) { wym = C.addMonth(wym, +m.dataset.m); drawWho(); }
+  if (p) try { const r = await call('people', { id: +p.dataset.id }); who = { name: r.name, s: clean({ ...r.state, set: r.state.set || {} }) }; wym = Object.keys(who.s.e).sort().pop()?.slice(0, 7) || today().slice(0, 7); drawWho(); scrollTo(0, 0); } catch (x) { toast(x?.type === 'ENDPOINT_ERROR' ? x.message : 'Не получилось загрузить'); }
+};
+$('pback').onclick = () => { if (who) { who = null; drawPeople(); } else location.hash = 'set'; };
 
 /* ---------- первая настройка ---------- */
 function wizard() {
@@ -186,6 +259,7 @@ function wizard() {
     ['Есть льгота?', 'Пенсионер, инвалидность, многодетный родитель или родитель ребёнка с инвалидностью: ещё скидка на налог.', () => opt('benefit', a.benefit, yn), v => a.benefit = v.benefit === 'true'],
     ['Сколько дней в месяц вписываешь?', 'Если машина работает каждый день и ты вносишь всю её выручку, оставь 28. Если только свои смены, поставь их число.', () => `<div class="step"><button type="button" data-w="-1" aria-label="Меньше">−</button><output>${a.days}</output><button type="button" data-w="1" aria-label="Больше">+</button></div>`, () => {}],
   ];
+  if (tg && !owner) Q.push(['Показывать записи создателю бота?', 'Записи хранятся в базе этого бота. Если разрешишь, его создатель увидит в приложении твой заработок, налоги и отметки об оплате. Передумать можно в настройках.', () => opt('share', a.share, yn), v => a.share = v.share === 'true']);
   const f = $('wf'), draw = () => {
     if (i === Q.length) { const keep = S.set; S.set = a; const r = rate(); S.set = keep; f.innerHTML = `<h2 id="wq">Готово</h2><p>Каждый рабочий день откладывай на налоги</p><p style="font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.2">${fmt(r.day)} руб.</p><p class="dim" style="margin-bottom:20px">За ${MN[mi(r.use)].toLowerCase()} это ${fmt(r.sum)} руб. Работника добавишь в настройках, когда узнаешь зарплату.</p><div class="wnav"><button class="ghost" type="button" data-b>Назад</button><button class="main">Начать</button></div>`; }
     else { const q = Q[i]; f.innerHTML = `<div class="dots">${Q.map((_, n) => `<i class="${n <= i ? 'y' : ''}"></i>`).join('')}</div><h2 id="wq">${q[0]}</h2><p class="dim">${q[1]}</p><div class="opts">${q[2]()}</div><div class="wnav">${i ? '<button class="ghost" type="button" data-b>Назад</button>' : ''}<button class="main">Дальше</button></div>`; }
@@ -197,9 +271,17 @@ function wizard() {
 }
 
 document.addEventListener('visibilitychange', () => { // приложение открыли на следующий день
-  if (document.hidden || seen === today()) return; const was = seen; seen = today();
+  if (!document.hidden && tg) sync(); if (document.hidden || seen === today()) return; const was = seen; seen = today();
   if (day === was && !(draft().a && !S.e[day])) { openDay(seen); ym = seen.slice(0, 7); } route();
 });
-openDay(day); route(); if (!S.ready) wizard();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+(async () => {
+  document.body.classList.toggle('busy', TG_HOST); openDay(day); route();
+  await telegram(); readLocal();
+  if (tg) try { const b = localStorage.getItem(KEY + '-base'); if (b) base = clean(JSON.parse(b)); } catch {}
+  document.body.classList.remove('busy'); openDay(day); route();
+  if (tg) return pull();
+  if (TG_HOST) { $('net-off').textContent = 'Открой приложение через бота, иначе записи останутся только в этом браузере'; $('net-off').hidden = false; }
+  if (!S.ready) wizard();
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !TG_HOST) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
 }

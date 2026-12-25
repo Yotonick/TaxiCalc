@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="net-off" role="status" hidden></div>
 <nav id="tabs" aria-label="Разделы">
   <a href="#day"><svg viewBox="0 0 24 24"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.500 5.500h7a2 2 0 0 1 1.900 1.300L19 11M4 11h16v6H4zM6 17v2M18 17v2M7.500 14h.01M16.500 14h.01M10 5.500V3h4v2.500"/></svg>День</a>
   <a href="#month"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8"/></svg>Месяц</a>
@@ -46,7 +47,7 @@
 
   <section id="v-month" data-view="month" hidden><div class="wrap">
     <header class="bar"><button class="ar" id="mprev" aria-label="Предыдущий месяц">‹</button><h1 id="mtitle"></h1><button class="ar" id="mnext" aria-label="Следующий месяц">›</button></header>
-    <div id="hero"></div>
+    <div id="hero" class="hero"></div>
     <div class="cols"><div><div id="cal"></div><p class="dim">Нажми на день, чтобы посмотреть или исправить.</p></div>
     <div><h2>Отложено на налоги</h2><div id="pots"></div><p id="mnote"></p></div></div>
   </div></section>
@@ -55,6 +56,11 @@
     <h1 class="solo">Платежи</h1><p class="dim">Отмечай оплаченное, чтобы ничего не забыть.</p>
     <ul id="plist"></ul>
     <details id="done"><summary></summary><ul id="dlist"></ul></details>
+  </div></section>
+
+  <section id="v-people" data-view="people" hidden><div class="wrap narrow">
+    <header class="bar"><button class="ar" id="pback" aria-label="Назад">‹</button><h1 id="ptitle"></h1><span class="ar"></span></header>
+    <div id="pbody"></div>
   </div></section>
 
   <section id="v-set" data-view="set" hidden><div class="wrap narrow">
@@ -82,7 +88,9 @@
       <p>ФСЗН за себя: 35% от минимальной зарплаты (858 руб. в 2026, 964 руб. в 2027). Платится раз в год, до 31 марта.</p>
       <p>Если выручка за квартал больше 40 единых налогов, с превышения платится ещё 6%.</p>
       <p>Приложение считает справочно. Итоговые суммы сверяй с бухгалтером или налоговой.</p></details>
-    <h2>Мои данные</h2><p class="dim">Записи хранятся только в этом телефоне.</p>
+    <h2>Мои данные</h2><p class="dim" id="where">Записи хранятся только в этом телефоне.</p>
+    <div class="f" id="sharebox" hidden><label for="s-share">Показывать записи создателю бота<small>Он увидит заработок, налоги и отметки об оплате</small></label><input type="checkbox" role="switch" id="s-share"></div>
+    <a class="ghost" id="topeople" href="#people" hidden>Люди и записи</a>
     <div class="btns"><button class="ghost" id="exp">Скопировать копию</button><button class="ghost" id="imp">Загрузить копию</button><button class="ghost" id="again">Пройти настройку заново</button></div>
     <div id="ibox" hidden><label for="txt">Текст копии</label><textarea id="txt"></textarea><button class="main" id="load">Заменить мои данные</button></div>
   </div></section>
@@ -90,6 +98,7 @@
 <dialog id="wiz" aria-labelledby="wq"><form method="dialog" id="wf"></form></dialog>
 <div id="toast" role="status"></div>
 <script src="calc.js"></script>
+<script src="cloud.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
