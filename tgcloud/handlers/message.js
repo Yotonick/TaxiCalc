@@ -2,6 +2,7 @@ import { api } from 'sdk';
 import { APP_URL } from '../lib/app.js';
 import { claimOwner } from '../lib/store.js';
 
+// media/*.mp4 без звука Telegram показывает как GIF и не меняет их размер
 export default async function (message) {
   if (message.chat.type !== 'private') return;
   const open = APP_URL ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть TaxiCalc', web_app: { url: APP_URL } }]] } } : {};
@@ -15,7 +16,7 @@ export default async function (message) {
     ? '1. Впиши заработок за день.\n2. Увидишь налоги и сколько осталось чистыми.\n3. Бот напомнит, когда платить. Оплаченное отмечай в приложении.\n\nГород, скидки, комиссию и время напоминаний можно поменять в Настройках.'
     : 'Впиши заработок за день, и я покажу, сколько отложить на налоги и сколько осталось чистыми.';
   if (gif && APP_URL) try {
-    await api.sendAnimation({ chat_id: message.chat.id, animation: APP_URL + `media/${gif}.gif`, caption: text, ...open });
+    await api.sendAnimation({ chat_id: message.chat.id, animation: APP_URL + `media/${gif}.mp4`, caption: text, ...open });
     return;
   } catch (e) { console.error('gif', e.message); } // гифка не ушла, отправим просто текст
   await api.sendMessage({ chat_id: message.chat.id, text, ...open });

@@ -94,7 +94,7 @@ test('/start: гифка с кнопкой, а если не ушла, то те
   for (const k of ['setChatMenuButton', 'setMyCommands', 'setMyDescription', 'setMyShortDescription']) api[k] = async m => log.push([k, m]);
   const say = (await load('handlers/message.js')).default, msg = text => ({ text, chat: { id: 1, type: 'private' }, from: { id: 1 } });
   const err = console.error; console.error = () => {};
-  await say(msg('/start')); await say(msg('/help')); assert.match(log.at(-1)[1].animation, /howto\.gif$/); log.pop(); fail = true; await say(msg('/start')); await say(msg('/admin')); console.error = err; api.sendMessage = old;
+  await say(msg('/start')); await say(msg('/help')); assert.match(log.at(-1)[1].animation, /howto\.mp4$/); log.pop(); fail = true; await say(msg('/start')); await say(msg('/admin')); console.error = err; api.sendMessage = old;
   assert.deepEqual(log.map(x => x[0]), ['gif', 'text', 'text']); assert.ok(log[0][1].reply_markup);
   await (await load('tasks/setup.js')).default();
   const get = k => log.find(x => x[0] === k)[1];
