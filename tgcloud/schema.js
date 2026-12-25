@@ -8,6 +8,7 @@ export const users = table('users', {
   settings: json('settings'),
   ready: boolean('ready').default(false),
   createdAt: integer('created_at').notNull(),
+  seenAt: integer('seen_at'), // последний вход
   updatedAt: integer('updated_at').notNull(),
 });
 
@@ -25,7 +26,7 @@ export const paid = table('paid', {
   item: text('item').notNull(),
 }, (t) => ({ pk: primaryKey({ columns: [t.tgId, t.item] }) }));
 
-// Журнал: дошло ли напоминание (ok = true) и что сломалось (ok = false). Хранится 30 дней.
+// Журнал: входы и дошедшие напоминания (ok = true), сбои (ok = false). Хранится 30 дней.
 export const events = table('events', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   at: integer('at').notNull(),

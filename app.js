@@ -230,24 +230,30 @@ const when = u => { const d = new Date(u * 1000); return human(iso(d)) + ', ' + 
 const segs = (n, cur, L) => `<div class="seg" role="tablist">${L.map(([v, t]) => `<button role="tab" data-${n}="${v}" aria-selected="${v === cur}">${t}</button>`).join('')}</div>`;
 const info = L => L.map(([a, b]) => `<div class="f"><span>${a}</span><b>${b}</b></div>`).join('');
 const event = (e, name) => `<div class="ev ${e.ok ? '' : 'bad'}"><b>${KIND[e.kind] || esc(e.kind)}</b><span class="dim">${when(e.at)}</span><p>${name ? esc(name) + ': ' : ''}${esc(e.text)}</p></div>`;
+// Входы по дням: «25 декабря», под ним время и имя
+function byDay(list) {
+  const days = new Map(); for (const v of list) { const d = iso(new Date(v.at * 1000)); days.set(d, [...(days.get(d) || []), v]); }
+  return [...days].map(([d, L]) => `<h2>${d === today() ? 'Сегодня' : d === shift(today(), -1) ? 'Вчера' : human(d)}</h2>${L.map(v => { const t = new Date(v.at * 1000); return `<div class="f in"><span>${v.name === undefined ? 'Вход' : esc(v.name || 'Без имени')}</span><b>${C.p2(t.getHours())}:${C.p2(t.getMinutes())}</b></div>`; }).join('')}`).join('');
+}
 let who = null, wym = '', wtab = 'rec', ptab = 'list';
 async function drawPeople() {
   if (!owner) { location.replace('#set'); return; }
   if (who) return drawWho();
-  const tab = ptab, top = segs('p', tab, [['list', 'Люди'], ['log', 'Журнал ошибок']]);
+  const tab = ptab, top = segs('p', tab, [['list', 'Люди'], ['in', 'Входы'], ['log', 'Ошибки']]);
   $('ptitle').textContent = 'Люди и записи'; $('pbody').innerHTML = top + '<p class="dim gap">Загружаю…</p>';
   let h;
   try {
-    const r = await call('people', tab === 'log' ? { log: true } : {});
+    const r = await call('people', { log: { log: true }, in: { visits: true } }[tab] || {});
     h = tab === 'log' ? r.log.map(e => event(e, e.name || 'Без имени')).join('') || '<p class="gap">Ошибок нет. Записи хранятся 30 дней.</p>'
-      : r.people.map(p => `<button class="who" data-id="${+p.id}"><b>${esc(p.name)}</b><span>${plural(+p.days, 'день', 'дня', 'дней')} ›</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}менял ${human(iso(new Date(p.updated * 1000)))}</span>${+p.fails ? `<span class="late">Сбоев за неделю: ${+p.fails}</span>` : ''}</button>`).join('') || '<p class="gap">Пока никто не заходил.</p>';
+      : tab === 'in' ? byDay(r.visits) || '<p class="gap">Входов пока нет. Записываются с этого обновления.</p>'
+      : r.people.map(p => `<button class="who" data-id="${+p.id}"><b>${esc(p.name)}</b><span>${plural(+p.days, 'день', 'дня', 'дней')} ›</span><span class="dim">${p.username ? '@' + esc(p.username) + ', ' : ''}${p.seen ? 'заходил ' + when(p.seen) : 'менял ' + human(iso(new Date(p.updated * 1000)))}</span>${+p.fails ? `<span class="late">Сбоев за неделю: ${+p.fails}</span>` : ''}</button>`).join('') || '<p class="gap">Пока никто не заходил.</p>';
   } catch (e) { h = '<p class="gap">Не получилось загрузить. Проверь связь и открой раздел снова.</p>'; }
   if (!who && view() === 'people' && ptab === tab) $('pbody').innerHTML = top + h;
 }
 function drawWho() {
   const { s, events } = who, t = today(), q = s.set, yes = v => v ? 'Да' : 'Нет';
   $('ptitle').textContent = who.name;
-  let h = segs('w', wtab, [['rec', 'Записи'], ['pay', 'Платежи'], ['set', 'Настройки'], ['rem', 'Связь']]);
+  let h = segs('w', wtab, [['rec', 'Записи'], ['pay', 'Платежи'], ['set', 'Настройки'], ['rem', 'Связь'], ['in', 'Входы']]);
   if (wtab === 'rec') {
     const m = C.month(q, s.e, wym), ds = Object.keys(m.days), sum = f => ds.reduce((a, d) => a + f(d), 0);
     h += `<div class="nav bar"><button class="ar" data-m="-1" aria-label="Предыдущий месяц">‹</button><b>${MN[mi(wym)]} ${wym.slice(0, 4)}</b><button class="ar" data-m="1" aria-label="Следующий месяц">›</button></div>
@@ -258,6 +264,7 @@ function drawWho() {
   if (wtab === 'set') h += info([['Город', ['Минск', 'Облцентр или Минский район', q.other ? 'Другой город' : 'Бобруйск'][q.city]], ['Работает с', q.start ? human(q.start) + ' ' + q.start.slice(0, 4) : 'Не указано'], ['ИП впервые', yes(q.first)], ['Льгота', yes(q.benefit)], ['Скидка сейчас', C.discount(q, t.slice(0, 7)) + '%'], ['Платит ФСЗН', yes(q.fsznOn)], ['Рабочих дней', q.days], ['Комиссия Яндекса', q.com == null ? 'Не задана' : dec(q.com) + '%'],
     ['Работник', !q.emp ? 'Нет' : q.wage ? fmt(q.wage * 100) + ' руб.' : 'Зарплата не указана'], ...(q.emp ? [['Работник с', q.empFrom ? human(q.empFrom) + ' ' + q.empFrom.slice(0, 4) : 'Не указано'], ['Белгосстрах', dec(q.bgs) + '%']] : []), ...(q.tax != null ? [['Свой единый налог', fmt(q.tax * 100) + ' руб.']] : []), ...(q.fszn != null ? [['Свой ФСЗН', fmt(q.fszn * 100) + ' руб.']] : [])]);
   if (wtab === 'rem') h += info([['Спрашивать заработок', q.rem ? 'В ' + q.remAt : 'Выключено'], ['Сроки платежей', q.remPay ? 'В 10:00' : 'Выключено'], ['Первый вход', when(who.created)], ['Последнее изменение', when(who.updated)]]) + '<h2>Что было за 30 дней</h2>' + (events.map(e => event(e)).join('') || '<p>Пока ничего: напоминаний не было, сбоев тоже.</p>');
+  if (wtab === 'in') h += info([['Последний вход', who.seen ? when(who.seen) : 'Ещё не записан'], ['За 30 дней', who.visits.length === 100 ? 'Больше 100' : who.visits.length]]) + byDay(who.visits.map(at => ({ at })));
   $('pbody').innerHTML = h;
 }
 $('pbody').onclick = async e => {
@@ -292,10 +299,15 @@ function wizard() {
 }
 
 for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault()); // iPhone: без увеличения щипком
-document.addEventListener('visibilitychange', () => { // приложение открыли на следующий день
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now(); else if (tg && loaded && Date.now() - hiddenAt > 18e5) return void pull().then(rollDay); // вернулся через полчаса: это новый вход, заодно свежие данные
+  rollDay();
+});
+function rollDay() { // приложение открыли на следующий день
   if (!document.hidden && tg) sync(); if (document.hidden || seen === today()) return; const was = seen; seen = today();
   if (day === was && !(draft().a && !S.e[day])) { openDay(seen); ym = seen.slice(0, 7); } route();
-});
+}
 (async () => {
   document.body.classList.toggle('busy', TG_HOST); openDay(day); route();
   await telegram(); readLocal();
